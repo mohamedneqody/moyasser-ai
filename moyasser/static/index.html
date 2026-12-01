@@ -613,6 +613,7 @@
                 <option value="ar">العربية (فصحى مبسطة)</option>
                 <option value="en">English (Foreign Investors)</option>
               </select>
+              <button type="button" class="btn-sec" id="btn-reset-chat" title="بدء سياق مالي جديد" style="flex:0 0 auto; padding:6px 11px; font-size:12px;">↺ سياق جديد</button>
             </div>
           </h2>
 
@@ -670,7 +671,7 @@
             </div>
             <div class="btn-row" style="margin-top:0;">
               <button class="btn-sec" id="btn-side-pdf">📄 شهادة PDF</button>
-              <button class="btn-sec" id="btn-side-html">📑 خارطة الطريق A4</button>
+              <button class="btn-sec" id="btn-side-print">🖨️ طباعة التقرير العربي A4</button>
             </div>
           </div>
 
@@ -714,13 +715,27 @@
               <button class="preset-btn" data-preset="restaurant">🍽️ مطعم 4 مليون + غرامات</button>
               <button class="preset-btn" data-preset="thin_margin">📦 تاجر هامش ربح 2% (العادي أوفر!)</button>
               <button class="preset-btn" data-preset="software">💻 شركة برمجيات 12 مليون + رد VAT</button>
+              <button class="preset-btn" data-preset="grace24m" style="border-color:#059669; background:#ecfdf5; color:#065f46;">🛡️ منشأة 22 مليون (سماح 20% — نظرية 9)</button>
               <button class="preset-btn" data-preset="realestate">🏠 بيع شقة 3 مليون لأقارب درجة أولى</button>
             </div>
 
             <div class="form-grid">
-              <div class="field full">
+              <div class="field">
                 <label>وصف النشاط (بدون أسماء شخصية أو أرقام تسجيل)</label>
                 <input type="text" id="business_name" value="منشأة مطاعم وأغذية" />
+              </div>
+              <div class="field">
+                <label>القطاع الاقتصادي</label>
+                <select id="sector">
+                  <option value="مطاعم وأغذية" selected>مطاعم وأغذية</option>
+                  <option value="تكنولوجيا وبرمجيات">تكنولوجيا وبرمجيات</option>
+                  <option value="تجارة تجزئة ومحال">تجارة تجزئة ومحال</option>
+                  <option value="تجارة وخدمات">تجارة عامة وتوريدات</option>
+                  <option value="صناعة وورش">صناعة وورش إنتاجية</option>
+                  <option value="خدمات طبية وصحية">خدمات طبية وصحية</option>
+                  <option value="عمل حر وخدمات رقمية">عمل حر وخدمات رقمية</option>
+                  <option value="مقاولات وعقارات">مقاولات وعقارات</option>
+                </select>
               </div>
               <div class="field">
                 <label>الكيان القانوني</label>
@@ -772,6 +787,7 @@
               <label class="check-item"><input type="checkbox" id="has_old_dispute_or_penalties" checked /> تسوية المنازعات والغرامات</label>
               <label class="check-item"><input type="checkbox" id="vat_registered" /> مسجل قيمة مضافة / ملتزم بالإقرارات</label>
               <label class="check-item"><input type="checkbox" id="real_estate_first_degree" /> البيع العقاري لأقارب درجة أولى</label>
+              <label class="check-item" style="grid-column: 1 / -1; border-color:#a7f3d0; background:#f0fdf4;"><input type="checkbox" id="law6_grace_year_eligible" /> منضم مسبقاً لقانون 6 وتجاوزت 20 مليون لأول مرة (تفعيل سماح التجاوز 20% حتى 24 مليون — النظرية 9)</label>
             </div>
 
             <button class="btn-primary" id="btn-run-opt">⚡ احسب أوفر مسار قانوني + أصدر شهادة Lean 4</button>
@@ -839,8 +855,9 @@
             <div class="decision-tags" id="res-decision-tags"></div>
 
             <div class="btn-row" style="margin-bottom:16px;">
-              <button class="btn-sec" id="btn-dl-html">📑 تحميل خارطة الطريق للطباعة (HTML A4)</button>
+              <button class="btn-sec" id="btn-print-ar" style="border-color:#059669; color:#065f46; background:#ecfdf5;">🖨️ طباعة / حفظ التقرير العربي (A4 PDF)</button>
               <button class="btn-sec" id="btn-dl-pdf">📄 تحميل شهادة الإثبات الرسمية (PDF)</button>
+              <button class="btn-sec" id="btn-dl-html">📑 ملف HTML</button>
             </div>
 
             <h3 style="font-size:15px; color:var(--emerald-dark); margin:14px 0 6px;">✨ المزايا والإعفاءات المستحقة لك</h3>
@@ -887,15 +904,25 @@
               </div>
               <div class="field full">
                 <label>🔐 رمز صلاحية موظف المصلحة (Authorization Key — لحماية القاعدة من التعديل غير المصرح)</label>
-                <input type="text" id="dec_officer_key" value="ETA-2026-OFFICER" autocomplete="off" />
+                <div style="display:flex; gap:8px;">
+                  <input type="password" id="dec_officer_key" value="ETA-2026-OFFICER" autocomplete="off" style="flex:1;" />
+                  <button type="button" class="btn-sec" id="btn-toggle-key" style="flex:0 0 auto; padding:8px 12px;">👁️ إظهار</button>
+                </div>
               </div>
               <div class="field full">
                 <label>عنوان القرار أو الكتاب الدوري الجديد</label>
                 <input type="text" id="dec_title" value="تعليمات تنفيذية رقم 30 لسنة 2026 بتيسير فحص مستثمري التكنولوجيا" />
               </div>
               <div class="field full">
-                <label>النص الرسمي للقرار (يُفهرس فورياً في الذاكرة دون إعادة تشغيل الخادم)</label>
+                <label>النص الرسمي للقرار (أو ارفع ملف PDF الرسمي بالأسفل ليُفهرس فورياً دون إعادة تشغيل)</label>
                 <textarea id="dec_text" rows="3">تُعفى الشركات التكنولوجية المصدّرة للبرمجيات المنضمة للقائمة البيضاء من تقديم مستندات الفحص الورقية، ويُكتفى بالفواتير الإلكترونية لرد ضريبة القيمة المضافة خلال خمسة أيام عمل اعتباراً من نوفمبر 2026.</textarea>
+              </div>
+              <div class="field full">
+                <label class="btn-sec" style="cursor:pointer; display:inline-block;">
+                  📎 أو إرفاق ملف PDF رسمي للقرار الجديد (اختياري — يُستخرج نصه بـ pypdfium2)
+                  <input type="file" id="dec_pdf_file" accept=".pdf" style="display:none;" />
+                </label>
+                <span id="dec_pdf_name" style="font-size:12px; color:var(--emerald-dark); font-weight:700;"></span>
               </div>
             </div>
             <button class="btn-primary" id="btn-ingest-decree" style="margin-top:12px;">➕ نشر وتفعيل القرار فوراً في قاعدة المعرفة (Zero Rebuild)</button>
@@ -996,35 +1023,43 @@
 
     const PRESETS = {
       restaurant: {
-        business_name: "منشأة مطاعم وأغذية", entity_type: "company", governorate: "الجيزة",
+        business_name: "منشأة مطاعم وأغذية", sector: "مطاعم وأغذية", entity_type: "company", governorate: "الجيزة",
         annual_revenue_egp: 4000000, annual_expenses_egp: 2500000,
         dispute_principal_egp: 100000, delay_penalties_egp: 180000,
         vat_refund_claim_egp: 0, real_estate_sale_egp: 0,
-        is_registered_previously: true, has_old_dispute_or_penalties: true,
+        is_registered_previously: true, law6_grace_year_eligible: false, has_old_dispute_or_penalties: true,
         vat_registered: false, real_estate_first_degree: false
       },
       thin_margin: {
-        business_name: "منشأة توريدات تجارية (هامش ربح 2%)", entity_type: "company", governorate: "الدلتا",
+        business_name: "منشأة توريدات تجارية (هامش ربح 2%)", sector: "تجارة وخدمات", entity_type: "company", governorate: "الدلتا",
         annual_revenue_egp: 10000000, annual_expenses_egp: 9800000,
         dispute_principal_egp: 0, delay_penalties_egp: 0,
         vat_refund_claim_egp: 0, real_estate_sale_egp: 0,
-        is_registered_previously: true, has_old_dispute_or_penalties: false,
+        is_registered_previously: true, law6_grace_year_eligible: false, has_old_dispute_or_penalties: false,
         vat_registered: false, real_estate_first_degree: false
       },
       software: {
-        business_name: "شركة برمجيات وتصدير رقمي", entity_type: "company", governorate: "القاهرة",
+        business_name: "شركة برمجيات وتصدير رقمي", sector: "تكنولوجيا وبرمجيات", entity_type: "company", governorate: "القاهرة",
         annual_revenue_egp: 12000000, annual_expenses_egp: 7500000,
         dispute_principal_egp: 0, delay_penalties_egp: 0,
         vat_refund_claim_egp: 450000, real_estate_sale_egp: 0,
-        is_registered_previously: true, has_old_dispute_or_penalties: false,
+        is_registered_previously: true, law6_grace_year_eligible: false, has_old_dispute_or_penalties: false,
+        vat_registered: true, real_estate_first_degree: false
+      },
+      grace24m: {
+        business_name: "مصنع منسوجات منضم مسبقاً (سنة سماح 20%)", sector: "صناعة وورش", entity_type: "company", governorate: "الإسكندرية",
+        annual_revenue_egp: 22000000, annual_expenses_egp: 15000000,
+        dispute_principal_egp: 0, delay_penalties_egp: 0,
+        vat_refund_claim_egp: 0, real_estate_sale_egp: 0,
+        is_registered_previously: true, law6_grace_year_eligible: true, has_old_dispute_or_penalties: false,
         vat_registered: true, real_estate_first_degree: false
       },
       realestate: {
-        business_name: "معاملة تصرف عقاري أسري", entity_type: "sole", governorate: "القاهرة",
+        business_name: "معاملة تصرف عقاري أسري", sector: "مقاولات وعقارات", entity_type: "sole", governorate: "القاهرة",
         annual_revenue_egp: 0, annual_expenses_egp: 0,
         dispute_principal_egp: 0, delay_penalties_egp: 0,
         vat_refund_claim_egp: 0, real_estate_sale_egp: 3000000,
-        is_registered_previously: true, has_old_dispute_or_penalties: false,
+        is_registered_previously: true, law6_grace_year_eligible: false, has_old_dispute_or_penalties: false,
         vat_registered: false, real_estate_first_degree: true
       }
     };
@@ -1034,7 +1069,7 @@
         business_name: document.getElementById("business_name").value || "منشأة",
         entity_type: document.getElementById("entity_type").value,
         governorate: document.getElementById("governorate").value,
-        sector: "تجارة وخدمات",
+        sector: document.getElementById("sector")?.value || "تجارة وخدمات",
         annual_revenue_egp: Math.max(0, parseInt(document.getElementById("annual_revenue_egp").value || "0", 10)),
         annual_expenses_egp: Math.max(0, parseInt(document.getElementById("annual_expenses_egp").value || "0", 10)),
         dispute_principal_egp: Math.max(0, parseInt(document.getElementById("dispute_principal_egp").value || "0", 10)),
@@ -1042,6 +1077,7 @@
         vat_refund_claim_egp: Math.max(0, parseInt(document.getElementById("vat_refund_claim_egp").value || "0", 10)),
         real_estate_sale_egp: Math.max(0, parseInt(document.getElementById("real_estate_sale_egp").value || "0", 10)),
         is_registered_previously: document.getElementById("is_registered_previously").checked,
+        law6_grace_year_eligible: Boolean(document.getElementById("law6_grace_year_eligible")?.checked),
         has_old_dispute_or_penalties: document.getElementById("has_old_dispute_or_penalties").checked,
         vat_registered: document.getElementById("vat_registered").checked,
         compliant_filing_history: true,
@@ -1060,7 +1096,10 @@
       document.getElementById("side-proof-id").textContent = `${lean.proof_certificate_id || "LEAN4-VERIFIED"} | ${lean.theorems_proven || 10}/10 Theorems`;
     }
 
+    let lastActiveProfile = null;
+
     function renderOptimization(data) {
+      if (data && data.profile) lastActiveProfile = data.profile;
       updateSideSummary(data);
       const comp = data.comparison;
       const lean = data.lean4_verification;
@@ -1070,12 +1109,12 @@
       document.getElementById("res-opt-tax").textContent = fmtEgp(comp.optimal_annual_tax_egp);
       document.getElementById("res-std-tax").textContent = fmtEgp(comp.standard_regime_tax_egp);
 
-      // Visual comparison meter
+      // Visual comparison meter (exact 0% bar when burden after relief is 0 EGP!)
       const beforeTotal = Number(comp.standard_regime_tax_egp || 0) + Number(comp.raw_penalty_egp || 0) + Number(comp.real_estate_tax_egp || 0) + Number(comp.real_estate_savings_egp || 0);
       const afterTotal = Number(comp.optimal_annual_tax_egp || 0) + Number(comp.final_penalty_egp || 0) + Number(comp.real_estate_tax_egp || 0);
       document.getElementById("cm-before-val").textContent = fmtEgp(beforeTotal);
       document.getElementById("cm-after-val").textContent = fmtEgp(afterTotal);
-      const pct = beforeTotal > 0 ? Math.max(4, Math.min(100, Math.round((afterTotal / beforeTotal) * 100))) : 5;
+      const pct = afterTotal === 0 ? 0 : (beforeTotal > 0 ? Math.max(4, Math.min(100, Math.round((afterTotal / beforeTotal) * 100))) : 5);
       document.getElementById("cm-after-bar").style.width = `${pct}%`;
 
       document.getElementById("res-regime-title").textContent =
@@ -1095,12 +1134,15 @@
       document.getElementById("res-ml-propensity").textContent =
         prop.probability_pct !== null && prop.probability_pct !== undefined
           ? `🧠 توقّع XGBoost للانضمام للتيسيرات: ${prop.probability_pct}% — ${prop.tier_ar}`
-          : `🧠 توقّع XGBoost: ${prop.tier_ar || "معاملة عقارية فقط"}`;
+          : `🧠 توقّع XGBoost: ${prop.tier_ar || "معاملة عقارية خاصة للأفراد"}`;
       const mlBox = document.getElementById("ml-intel-panel");
       mlBox.className = anom.is_anomalous ? "proof-panel danger" : "proof-panel info";
-      document.getElementById("res-ml-anomaly").textContent = anom.is_anomalous
+      const beNote = comp.break_even_margin_pct !== null && comp.break_even_margin_pct !== undefined
+        ? ` | ⚖️ نقطة التعادل الضريبي: هامش ربح ${comp.break_even_margin_pct}% (هامش ربحك الفعلي: ${comp.actual_margin_pct ?? 0}%)`
+        : "";
+      document.getElementById("res-ml-anomaly").textContent = (anom.is_anomalous
         ? anom.warning_ar
-        : "✓ حارس كشف الشذوذ (IsolationForest): الأرقام والنسب متسقة مع متوسط السوق المصري.";
+        : "✓ حارس كشف الشذوذ (IsolationForest): الأرقام والنسب متسقة مع متوسط السوق المصري.") + beNote;
 
       const tags = [
         { on: vec.adopt_simplified_law6, text: "قانون 6 المبسط" },
@@ -1314,6 +1356,8 @@
         </div>`).join("");
     }
 
+    let pendingDecreePdfB64 = null;
+
     async function ingestDecree() {
       const officerKey = (document.getElementById("dec_officer_key")?.value || "").trim();
       const payload = {
@@ -1322,6 +1366,7 @@
         effective_date: document.getElementById("dec_eff").value,
         raw_text: document.getElementById("dec_text").value.trim()
       };
+      if (pendingDecreePdfB64) payload.pdf_base64 = pendingDecreePdfB64;
       const resp = await fetch("/api/knowledge/ingest-decree", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-ETA-Officer-Key": officerKey },
@@ -1332,13 +1377,31 @@
         st.style.color = "var(--emerald-dark)";
         const d = await resp.json();
         st.textContent = `✓ تم التحديث الفوري دون إعادة بناء الحل! أُضيفت ${d.chunks_added} فقرات — إجمالي الفقرات الحية الآن: ${d.total_live_knowledge_chunks}.`;
+        pendingDecreePdfB64 = null;
+        document.getElementById("dec_pdf_name").textContent = "";
         runOfficialSearch(payload.title);
       } else if (resp.status === 403) {
         st.style.color = "var(--danger)";
         st.textContent = "🔒 مرفوض أمنياً (403 Forbidden): رمز صلاحية موظف مصلحة الضرائب غير صحيح.";
       } else {
         st.style.color = "var(--gold)";
-        st.textContent = "⚠️ تعذر الحفظ (422): تأكد من إدخال رمز القرار، عنوان واضح (4 أحرف فأكثر)، ونص تشريعي لا يقل عن 20 حرفاً.";
+        st.textContent = "⚠️ تعذر الحفظ (422): تأكد من إدخال رمز القرار، عنوان واضح (4 أحرف فأكثر)، ونص تشريعي أو ملف PDF صالح.";
+      }
+    }
+
+    async function resolveEscalationTicket(ticketId, noteInputId) {
+      const officerKey = (document.getElementById("dec_officer_key")?.value || "").trim();
+      const noteEl = document.getElementById(noteInputId);
+      const noteVal = (noteEl?.value || "تمت مراجعة الحالة والرد من مختص خدمات المستثمرين.").trim();
+      const resp = await fetch("/api/officer/escalations/resolve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-ETA-Officer-Key": officerKey },
+        body: JSON.stringify({ ticket_id: ticketId, officer_note: noteVal })
+      });
+      if (resp.ok) {
+        loadEscalations();
+      } else if (resp.status === 403) {
+        alert("🔒 يتطلب إغلاق التذكرة إدخال رمز صلاحية موظف المصلحة الصحيح في الحقل المخصص.");
       }
     }
 
@@ -1351,11 +1414,25 @@
         box.innerHTML = `<div class="proof-panel info">لا توجد إحالات معلقة حالياً — اضغط على «↪️ سؤال خارج النطاق + إحالة لموظف» في التبويب الأول لتجربة وصول التذكرة وملخص المحادثة هنا فوراً!</div>`;
         return;
       }
-      box.innerHTML = list.map(e => `
-        <div class="proof-panel info" style="margin-bottom:10px;">
-          <strong>🎫 ${escHtml(e.ticket_id)} | ${escHtml(e.reason)} (${escHtml(e.lang.toUpperCase())})</strong>
+      box.innerHTML = list.map((e, idx) => {
+        const isResolved = e.status === "RESOLVED";
+        const noteId = `esc_note_${idx}`;
+        const actionHtml = isResolved
+          ? `<div style="margin-top:6px; font-weight:700; color:var(--emerald-dark);">✓ تمت المعالجة: ${escHtml(e.officer_note || "تم الرد")}</div>`
+          : `<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
+               <input type="text" id="${noteId}" placeholder="اكتب رد أو توجيه مختص خدمات المستثمرين..." value="تمت المراجعة وتوجيه الممول للإدارة المختصة." style="flex:1; min-width:180px; padding:6px 10px; font-size:12px;" />
+               <button type="button" class="btn-sec btn-resolve-esc" data-tid="${escHtml(e.ticket_id)}" data-nid="${noteId}" style="flex:0 0 auto; padding:6px 12px; border-color:#059669; color:#065f46; background:#ecfdf5;">✓ اعتماد وإغلاق</button>
+             </div>`;
+        return `
+        <div class="proof-panel ${isResolved ? "" : "info"}" style="margin-bottom:10px;">
+          <strong>🎫 ${escHtml(e.ticket_id)} | ${escHtml(e.reason)} (${escHtml(e.lang.toUpperCase())}) — ${isResolved ? "✅ مغلقة" : "⏳ قيد المراجعة"}</strong>
           <div style="margin-top:5px; color:var(--ink-2);">${escHtml(e.conversation_summary)}</div>
-        </div>`).join("");
+          ${actionHtml}
+        </div>`;
+      }).join("");
+      box.querySelectorAll(".btn-resolve-esc").forEach(btn => {
+        btn.addEventListener("click", () => resolveEscalationTicket(btn.dataset.tid, btn.dataset.nid));
+      });
     }
 
     async function loadMinistryAnalytics() {
@@ -1462,12 +1539,26 @@
       }
     }
 
-    async function downloadReport(endpoint, filename) {
-      const resp = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(getFormPayload()) });
+    async function downloadReport(endpoint, filename, useActiveChat = false) {
+      const bodyPayload = (useActiveChat && lastActiveProfile) ? lastActiveProfile : getFormPayload();
+      const resp = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyPayload) });
       if (!resp.ok) return;
       const url = URL.createObjectURL(await resp.blob());
       const a = document.createElement("a"); a.href = url; a.download = filename; a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    async function openPrintableReport(useActiveChat = false) {
+      const bodyPayload = (useActiveChat && lastActiveProfile) ? lastActiveProfile : getFormPayload();
+      const resp = await fetch("/api/report/print", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bodyPayload) });
+      if (!resp.ok) return;
+      const htmlText = await resp.text();
+      const win = window.open("", "_blank");
+      if (win) {
+        win.document.open();
+        win.document.write(htmlText);
+        win.document.close();
+      }
     }
 
     document.querySelectorAll(".tab-btn").forEach(btn => {
@@ -1494,10 +1585,32 @@
       runOfficialSearch(btn.dataset.rq);
     }));
     document.getElementById("btn-run-opt").addEventListener("click", runOptimization);
-    document.getElementById("btn-dl-html").addEventListener("click", () => downloadReport("/api/report/html", "moyasser_roadmap.html"));
-    document.getElementById("btn-dl-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf"));
-    document.getElementById("btn-side-html").addEventListener("click", () => downloadReport("/api/report/html", "moyasser_roadmap.html"));
-    document.getElementById("btn-side-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf"));
+    document.getElementById("btn-print-ar").addEventListener("click", () => openPrintableReport(false));
+    document.getElementById("btn-dl-html").addEventListener("click", () => downloadReport("/api/report/html", "moyasser_roadmap.html", false));
+    document.getElementById("btn-dl-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf", false));
+    document.getElementById("btn-side-print").addEventListener("click", () => openPrintableReport(true));
+    document.getElementById("btn-side-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf", true));
+    document.getElementById("btn-reset-chat").addEventListener("click", () => {
+      chatHistory.length = 0;
+      lastActiveProfile = null;
+      document.getElementById("followups-container").innerHTML = "";
+      appendMessage("bot", "🔄 تم بدء سياق مالي جديد — يمكنك طرح سؤال جديد دون دمج الأرقام السابقة.", false, false);
+    });
+    document.getElementById("btn-toggle-key").addEventListener("click", () => {
+      const kInput = document.getElementById("dec_officer_key");
+      const btn = document.getElementById("btn-toggle-key");
+      if (kInput.type === "password") { kInput.type = "text"; btn.textContent = "🙈 إخفاء"; }
+      else { kInput.type = "password"; btn.textContent = "👁️ إظهار"; }
+    });
+    document.getElementById("dec_pdf_file").addEventListener("change", async (e) => {
+      const f = e.target.files[0];
+      if (!f) { pendingDecreePdfB64 = null; return; }
+      const bytes = new Uint8Array(await f.arrayBuffer());
+      let bin = "";
+      for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+      pendingDecreePdfB64 = btoa(bin);
+      document.getElementById("dec_pdf_name").textContent = `✓ جاهز للفهرسة الفورية: ${f.name}`;
+    });
     document.getElementById("btn-voice").addEventListener("click", startVoiceInput);
     document.getElementById("chat-file-upload").addEventListener("change", (e) => handleFileUpload(e.target.files[0], true));
     document.getElementById("scanner-file-input").addEventListener("change", (e) => handleFileUpload(e.target.files[0], false));

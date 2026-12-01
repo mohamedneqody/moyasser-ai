@@ -400,4 +400,88 @@ def test_redteam_pii_history_scrub_and_20m_boundary():
     assert b_comp["vat_whitelist_eligible"] is False
 
 
+def test_v25_procedural_qa_multiturn_memory_grace24m_and_pdf10():
+    # 1. Direct Procedural Q&A answers follow-up questions WITHOUT demanding numbers & rotates followups!
+    q_doc = "ما المستندات المطلوبة للانضمام للنظام الضريبي المبسط وفق قانون 6 لسنة 2025؟"
+    r_proc = client.post("/api/chat", json={"message": q_doc, "llm_mode": "instant"})
+    assert r_proc.status_code == 200
+    dp = r_proc.json()
+    assert dp["procedural_answered"] is True
+    assert "المستندات" in dp["reply_ar"]
+    assert "يرجى ذكر الأرقام المالية التقريبية" not in dp["reply_ar"]
+    assert q_doc not in dp["suggested_followups"]
+
+    # Non-monetary `100 ألف ممول` & `شرائح قانون 6` must NOT be misparsed as 100k EGP revenue!
+    r_100k = client.post("/api/chat", json={"message": "كيف أستفيد من مبادرة التمويل الميسر لأول 100 ألف ممول بالنظام المبسط؟"})
+    assert r_100k.json()["optimization"] is None
+    assert r_100k.json()["procedural_answered"] is True
+
+    r_tiers = client.post("/api/chat", json={"message": "ما شرائح قانون 6 لسنة 2025 باختصار؟"})
+    assert r_tiers.json()["procedural_answered"] is True
+    assert "0.4%" in r_tiers.json()["reply_ar"] and "1.5%" in r_tiers.json()["reply_ar"]
+
+    # 2. Multi-Turn Financial Context Memory (`4M` revenue in Turn 1 + `100k` penalty in Turn 2!)
+    t1 = "مبيعاتي 4 مليون ومصاريفي 2.5 مليون"
+    r_t2 = client.post(
+        "/api/chat",
+        json={
+            "message": "طب ولو عليا غرامات 100 ألف وأصل ضريبة 80 ألف؟",
+            "conversation_history": [t1],
+            "llm_mode": "instant",
+        },
+    )
+    assert r_t2.status_code == 200
+    d_t2 = r_t2.json()
+    assert d_t2["optimization"]["profile"]["annual_revenue_egp"] == 4_000_000
+    assert d_t2["optimization"]["profile"]["annual_expenses_egp"] == 2_500_000
+    assert d_t2["optimization"]["profile"]["delay_penalties_egp"] == 100_000
+    assert d_t2["optimization"]["profile"]["dispute_principal_egp"] == 80_000
+    assert d_t2["optimization"]["comparison"]["optimal_annual_tax_egp"] == 40_000
+    assert d_t2["optimization"]["lean4_verification"]["lean4_verified"] is True
+
+    # 3. Law 6 One-Time 20% Grace Buffer (`22,000,000` EGP <= `24,000,000` EGP — Lean 4 Theorem 9!)
+    r_grace = client.post(
+        "/api/optimize",
+        json={
+            "annual_revenue_egp": 22_000_000,
+            "annual_expenses_egp": 15_000_000,
+            "law6_grace_year_eligible": True,
+            "sector": "صناعة وورش",
+        },
+    )
+    assert r_grace.status_code == 200
+    dg = r_grace.json()
+    assert dg["comparison"]["recommended_regime"] == "SIMPLIFIED_LAW6"
+    assert dg["comparison"]["law6_grace_applied"] is True
+    assert dg["comparison"]["optimal_annual_tax_egp"] == 330_000
+    assert dg["lean4_verification"]["lean4_verified"] is True
+
+    # 4. Real-Estate-Only Mode (`annual_revenue_egp == 0`) & PDF/HTML `10/10` Theorems + Real Law Titles
+    r_re = client.post("/api/optimize", json={"annual_revenue_egp": 0, "real_estate_sale_egp": 3_000_000, "real_estate_first_degree": True})
+    d_re = r_re.json()
+    assert d_re["comparison"]["recommended_regime"] == "REAL_ESTATE_ONLY"
+    assert "الفاتورة الإلكترونية" not in " ".join(d_re["roadmap_ar"])
+
+    pdf_raw = client.post("/api/report/pdf", json={"annual_revenue_egp": 4_000_000, "annual_expenses_egp": 2_500_000}).content.decode("latin-1")
+    assert "10/10" in pdf_raw
+    assert "10/8" not in pdf_raw
+    assert "Law No. 6 of 2025" in pdf_raw
+
+    # 5. RAG Exact Law-Number Search (`قانون 149`) & Interactive Officer Ticket Resolution
+    r_149 = client.post("/api/official-data/search", json={"query": "قانون 149", "top_k": 3})
+    assert r_149.status_code == 200
+    assert any("149" in m["doc_id"] or "149" in m["title"] for m in r_149.json()["matches"])
+
+    r_esc_new = client.post("/api/escalate", json={"lang": "ar", "query": "استفسار خاص", "conversation_summary": "ملخص تجريبي للموظف"})
+    tid = r_esc_new.json()["ticket_id"]
+    assert client.post("/api/officer/escalations/resolve", json={"ticket_id": tid, "officer_note": "تم الرد"}).status_code == 403
+    r_res = client.post(
+        "/api/officer/escalations/resolve",
+        headers={"X-ETA-Officer-Key": "ETA-2026-OFFICER"},
+        json={"ticket_id": tid, "officer_note": "تمت إفادة المستثمر رسمياً."},
+    )
+    assert r_res.status_code == 200 and r_res.json()["updated"] is True
+
+
+
 

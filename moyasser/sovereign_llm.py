@@ -18,11 +18,11 @@ _OLLAMA_BASE_URL = "http://127.0.0.1:11434"
 _SAFE_MODEL_RE = re.compile(r"^[A-Za-z0-9._:-]{2,64}$")
 
 _QWEN_PREFERENCE = [
+    "AI-COS-Qwen-2.5:latest",
+    "qwen2.5:3b",
     "qwen-hybrid-16-8k:latest",
     "qwen-hybrid-24-8k:latest",
     "qwen-hybrid-18-12k:latest",
-    "AI-COS-Qwen-2.5:latest",
-    "qwen2.5:3b",
     "qwen3.5:4b",
 ]
 

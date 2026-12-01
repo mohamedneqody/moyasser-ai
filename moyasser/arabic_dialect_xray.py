@@ -310,10 +310,10 @@ def analyze_egyptian_dialect_xray(message: str) -> Dict[str, Any]:
             raw_val *= unit_words[_norm_token(tokens[i + 1])]
             end_i = i + 1
 
-        # Skip statutory references like `قانون 6 لسنة 2025` or `151 لسنة 2020` or `7 أيام` or `5 سنوات`!
+        # Skip statutory references & non-monetary counts like `قانون 6 لسنة 2025` or `100 ألف ممول` or `7 أيام`!
         prev_tok = _norm_token(tokens[i - 1]) if i > 0 else ""
         next_tok = _norm_token(tokens[end_i + 1]) if end_i + 1 < len(tokens) else ""
-        if prev_tok in {"قانون", "رقم", "لسنه", "سنه", "ماده", "الماده", "عام", "منذ", "law", "no"} or next_tok in {"لسنه", "سنه", "ايام", "يوم", "يوما", "سنوات", "سنين", "اشهر", "شهور", "days", "years"}:
+        if prev_tok in {"قانون", "رقم", "لسنه", "سنه", "ماده", "الماده", "عام", "منذ", "اول", "لاول", "law", "no"} or next_tok in {"لسنه", "سنه", "ايام", "يوم", "يوما", "سنوات", "سنين", "اشهر", "شهور", "ممول", "ممولين", "عميل", "شركه", "منشاه", "days", "years", "taxpayers"}:
             i = end_i + 1
             continue
         if 1980 <= raw_val <= 2035 and prev_tok in {"سنه", "لسنه", "عام", "في", "سار", "من"}:

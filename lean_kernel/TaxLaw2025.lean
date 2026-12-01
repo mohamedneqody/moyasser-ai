@@ -66,6 +66,24 @@ def law6RateWithGraceBps (revenue : Nat) (graceYearEligible : Bool) : Option Nat
   else if graceYearEligible && revenue ≤ law6GraceCeiling then some 150
   else none
 
+/-- Exact simplified annual tax with optional one-time 20% grace buffer (<= 24M EGP). -/
+def law6TaxWithGrace (revenue : Nat) (graceYearEligible : Bool) : Option Nat :=
+  match law6RateWithGraceBps revenue graceYearEligible with
+  | some bps => some ((revenue * bps) / 10000)
+  | none => none
+
+/-- Optimal annual tax considering optional one-time 20% grace buffer. -/
+def chosenOptimalTaxWithGrace (revenue stdTax : Nat) (graceYearEligible : Bool) : Nat :=
+  match law6TaxWithGrace revenue graceYearEligible with
+  | some simTax => Nat.min simTax stdTax
+  | none => stdTax
+
+/-- Regime code considering optional one-time 20% grace buffer. -/
+def chosenRegimeCodeWithGrace (revenue stdTax : Nat) (graceYearEligible : Bool) : String :=
+  match law6TaxWithGrace revenue graceYearEligible with
+  | some simTax => if simTax ≤ stdTax then "SIMPLIFIED_LAW6" else "STANDARD"
+  | none => "STANDARD"
+
 /-- Law No. 149 of 2026 (Second Package): VAT on medical equipment reduced from 14% (1400 bps) to 5% (500 bps). -/
 def medicalEquipmentVatTax (value : Nat) (isDialysisInputExempt : Bool) : Nat :=
   if isDialysisInputExempt then 0 else (value * 500) / 10000

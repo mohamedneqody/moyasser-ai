@@ -93,10 +93,14 @@ def _connect() -> sqlite3.Connection:
             reason TEXT NOT NULL,
             redacted_query TEXT NOT NULL,
             conversation_summary TEXT NOT NULL,
-            status TEXT NOT NULL DEFAULT 'PENDING_INVESTOR_SERVICES'
+            status TEXT NOT NULL DEFAULT 'PENDING_INVESTOR_SERVICES',
+            officer_note TEXT NOT NULL DEFAULT ''
         )
         """
     )
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(officer_escalations)").fetchall()}
+    if "officer_note" not in cols:
+        conn.execute("ALTER TABLE officer_escalations ADD COLUMN officer_note TEXT NOT NULL DEFAULT ''")
 
     if conn.execute("SELECT COUNT(*) FROM policy_telemetry").fetchone()[0] == 0:
         conn.executemany(
@@ -246,10 +250,26 @@ def list_escalations(limit: int = 15) -> List[Dict[str, Any]]:
     conn = _connect()
     try:
         rows = conn.execute(
-            "SELECT ticket_id, created_at, lang, reason, redacted_query, conversation_summary, status FROM officer_escalations ORDER BY id DESC LIMIT ?",
+            "SELECT ticket_id, created_at, lang, reason, redacted_query, conversation_summary, status, officer_note "
+            "FROM officer_escalations ORDER BY id DESC LIMIT ?",
             (max(1, min(limit, 50)),),
         ).fetchall()
         return [dict(r) for r in rows]
+    finally:
+        conn.close()
+
+
+def resolve_escalation_ticket(ticket_id: str, officer_note: str) -> Dict[str, Any]:
+    conn = _connect()
+    try:
+        clean_id = str(ticket_id or "").strip()[:30]
+        clean_note = str(officer_note or "تمت المراجعة والرد من مختص خدمات المستثمرين.").strip()[:600]
+        cur = conn.execute(
+            "UPDATE officer_escalations SET status = 'RESOLVED', officer_note = ? WHERE ticket_id = ?",
+            (clean_note, clean_id),
+        )
+        conn.commit()
+        return {"updated": cur.rowcount > 0, "ticket_id": clean_id, "status": "RESOLVED", "officer_note": clean_note}
     finally:
         conn.close()
 

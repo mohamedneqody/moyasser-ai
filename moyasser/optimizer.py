@@ -33,6 +33,7 @@ class TaxpayerProfile:
     annual_revenue_egp: int = 0
     annual_expenses_egp: int = 0
     is_registered_previously: bool = True
+    law6_grace_year_eligible: bool = False
     has_old_dispute_or_penalties: bool = False
     dispute_principal_egp: int = 0
     delay_penalties_egp: int = 0
@@ -47,13 +48,6 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
     """
     Jointly optimizes Egyptian tax facilitation decisions using SciPy's HiGHS MILP solver,
     then mathematically certifies the optimal solution via the Lean 4 formal kernel.
-
-    Decision variables x = [x_sim, x_std, x_waiver, x_re_exempt, x_whitelist]:
-      - x_sim       ∈ {0,1}: Adopt Law 6/2025 Simplified Turnover Regime (0 if rev >= 20M)
-      - x_std       ∈ {0,1}: Stay in Standard Net-Profit Regime (x_sim + x_std = 1)
-      - x_waiver    ∈ {0,1}: Elect Law 5/2025 Regularization / Dispute Settlement (100% penalty waiver)
-      - x_re_exempt ∈ {0,1}: Claim Package #2 First-Degree Relative Real-Estate Exemption (0%)
-      - x_whitelist ∈ {0,1}: Apply for Package #2 White List / Excellence Card (7-day VAT refund)
     """
     rev = max(0, int(profile.annual_revenue_egp))
     exp = max(0, int(profile.annual_expenses_egp))
@@ -61,8 +55,9 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
     raw_pen = max(0, int(profile.delay_penalties_egp))
     re_val = max(0, int(profile.real_estate_sale_egp))
     vat_claim = max(0, int(profile.vat_refund_claim_egp))
+    is_re_only = bool(rev == 0 and principal == 0 and raw_pen == 0 and vat_claim == 0 and re_val > 0)
 
-    law6 = get_law6_bracket(rev)
+    law6 = get_law6_bracket(rev, allow_grace_24m=bool(profile.law6_grace_year_eligible)) if not is_re_only else None
     law6_eligible = law6 is not None
     std_info = compute_standard_income_tax(rev, exp, profile.entity_type)
     std_tax = std_info["standard_tax_egp"]
@@ -117,7 +112,7 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
 
     x_sim, x_std, x_waiver, x_re_exempt, x_whitelist = [int(round(v)) for v in res.x]
 
-    optimal_regime = "SIMPLIFIED_LAW6" if x_sim == 1 else "STANDARD"
+    optimal_regime = "REAL_ESTATE_ONLY" if is_re_only else ("SIMPLIFIED_LAW6" if x_sim == 1 else "STANDARD")
     optimal_income_tax = sim_tax if x_sim == 1 else std_tax
     income_tax_savings = max(0, std_tax - optimal_income_tax)
 
@@ -131,6 +126,10 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
 
     total_direct_savings = income_tax_savings + total_penalty_savings + re_tax_savings
 
+    # Break-even net profit margin (%) where Simplified Law 6 equals Standard 22.5% Corporate Tax
+    break_even_margin_pct = round((law6["rate_pct"] / 0.225), 2) if law6 else None
+    actual_margin_pct = round(max(0.0, (rev - exp) / rev) * 100.0, 2) if rev > 0 else None
+
     # Formal Verification via Compiled Native Lean 4 Proof Kernel!
     lean_cert = verify_solution_with_lean4(
         annual_revenue=rev,
@@ -143,6 +142,7 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
         claimed_optimal_tax=optimal_income_tax,
         claimed_final_penalty=final_penalty,
         claimed_real_estate_tax=final_re_tax,
+        grace_year_eligible=bool(profile.law6_grace_year_eligible),
     )
 
     # Assemble Official Citations & Actionable Roadmap
@@ -150,40 +150,49 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
     benefits: List[str] = []
     roadmap: List[str] = []
     documents: List[str] = [
-        "بطاقة الرقم القومي للمالك أو الممثل القانوني (سارية)",
-        "عقد الإيجار أو التمليك لمقر النشاط (موثق أو ثابت التاريخ)",
+        "بطاقة الرقم القومي السارية للمتصرِّف والمتصرَّف إليه" if is_re_only else "بطاقة الرقم القومي للمالك أو الممثل القانوني (سارية)",
     ]
+    if not is_re_only:
+        documents.append("عقد الإيجار أو التمليك لمقر النشاط (موثق أو ثابت التاريخ)")
 
-    if not profile.is_registered_previously:
-        citations.append(LEGAL_CITATIONS["LAW_5_2025_SETTLEMENT"])
-        benefits.append("إعفاء كامل من المحاسبة عن الفترات السابقة قبل تاريخ التسجيل الجديد وفق قانون 5 لسنة 2025.")
-        roadmap.append("1. فتح ملف ضريبي إلكتروني جديد على بوابة مصلحة الضرائب (eta.gov.eg) بدون أي غرامات بأثر رجعي.")
-    else:
-        documents.append("البطاقة الضريبية وشهادة التسجيل الضريبي (رقم التسجيل الموحد)")
+    if not is_re_only:
+        if not profile.is_registered_previously:
+            citations.append(LEGAL_CITATIONS["LAW_5_2025_SETTLEMENT"])
+            benefits.append("إعفاء كامل من المحاسبة عن الفترات السابقة قبل تاريخ التسجيل الجديد وفق قانون 5 لسنة 2025.")
+            roadmap.append("فتح ملف ضريبي إلكتروني جديد على بوابة مصلحة الضرائب (eta.gov.eg) بدون أي غرامات بأثر رجعي.")
+        else:
+            documents.append("البطاقة الضريبية وشهادة التسجيل الضريبي (رقم التسجيل الموحد)")
 
     if optimal_regime == "SIMPLIFIED_LAW6":
         citations.append(LEGAL_CITATIONS["LAW_6_2025_RATES"])
         citations.append(LEGAL_CITATIONS["LAW_6_2025_EXEMPTIONS"])
         citations.append(LEGAL_CITATIONS["PKG2_SME_FINANCING"])
+        if law6 and law6.get("grace_applied"):
+            benefits.append(
+                f"تطبيق سنة سماح التجاوز لمرة واحدة (20% حتى 24 مليون جنيه — النظرية 9 في Lean 4): استمرار الخضوع لشريحة 1.5% ({optimal_income_tax:,} ج.م) دون الخروج الفوري للنظام العادي!"
+            )
+        else:
+            benefits.append(
+                f"الانضمام للنظام الضريبي المبسط بنسبة {law6['rate_label']} فقط من حجم الأعمال ({law6['bracket_label']}) بدلاً من الضريبة العادية."
+            )
         benefits.extend([
-            f"الانضمام للنظام الضريبي المبسط بنسبة {law6['rate_label']} فقط من حجم الأعمال ({law6['bracket_label']}) بدلاً من الضريبة العادية.",
             "إعفاء تام من ضريبة الدمغة، ورسم تنمية الموارد، ورسوم توثيق عقود التأسيس والائتمان، وضريبة الأرباح الرأسمالية وتوزيعات الأرباح.",
             "عدم الخضوع لنظام الخصم والتحصيل تحت حساب الضريبة + تأجيل الفحص الضريبي لمدة 5 سنوات.",
             "تقديم إقرار القيمة المضافة كل 3 أشهر (ربع سنوي) بدلاً من شهرياً + إقرار مرتبات سنوي مبسط.",
             "أولوية الحصول على تمويل ميسر منخفض التكلفة ضمن مبادرة أول 100 ألف ممول بالحزمة الثانية.",
         ])
-        roadmap.append(f"تقديم طلب الانضمام للنظام الضريبي المبسط (قانون 6 لسنة 2025 — شريحة {law6['rate_label']}) عبر بوابة ETA.")
-        roadmap.append("الانضمام لمنظومة الفاتورة الإلكترونية أو الإيصال الإلكتروني كشرط استمرار التمتع بالمزايا.")
-        documents.append("ملخص الإيرادات السنوية أو الإقرار الضريبي لآخر فترة (لإثبات عدم تجاوز سقف 20 مليون جنيه)")
-    else:
+        roadmap.append(f"تقديم طلب الانضمام/الاستمرار بالنظام الضريبي المبسط (قانون 6 لسنة 2025 — شريحة {law6['rate_label']}) عبر بوابة ETA.")
+        roadmap.append("الالتزام بمنظومة الفاتورة الإلكترونية أو الإيصال الإلكتروني كشرط استمرار التمتع بالمزايا.")
+        documents.append("ملخص الإيرادات السنوية أو الإقرار الضريبي لآخر فترة")
+    elif optimal_regime == "STANDARD":
         citations.append(LEGAL_CITATIONS["PKG2_SOLIDARITY_DEDUCTIBLE"])
         if law6_eligible:
             benefits.append(
-                f"محرك التحسين الرياضي أثبت أن البقاء في النظام العادي ({std_tax:,} ج.م) أوفر لك حالياً من النظام المبسط ({sim_tax:,} ج.م) نظراً لانخفاض هامش الربح الصافي بعد خصم المصروفات والمساهمة التكافلية!"
+                f"محرك التحسين الرياضي أثبت أن البقاء في النظام العادي ({std_tax:,} ج.م) أوفر لك حالياً من النظام المبسط ({sim_tax:,} ج.م) لأن هامش ربحك ({actual_margin_pct}%) أقل من نقطة التعادل الضريبي ({break_even_margin_pct}%)!"
             )
             roadmap.append("الاستمرار في النظام العادي (دفاتر منتظمة) مع خصم المساهمة التكافلية من التكاليف واجبة الخصم وفق الحزمة الثانية.")
         else:
-            benefits.append("نظراً لتجاوز حجم الأعمال 20 مليون جنيه، يُطبق النظام العادي مع الاستفادة من خصم المساهمة التكافلية ومزايا الحزمة الثانية.")
+            benefits.append("نظراً لتجاوز حجم الأعمال سقف النظام المبسط، يُطبق النظام العادي مع الاستفادة من خصم المساهمة التكافلية ومزايا الحزمة الثانية.")
             roadmap.append("الاستمرار بالنظام العادي والاستفادة من مزايا الممولين الملتزمين في الحزمة الثانية.")
         documents.append("القوائم المالية / ميزان المراجعة ومستندات المصروفات المؤيدة")
 
@@ -261,14 +270,29 @@ def optimize_tax_strategy(profile: TaxpayerProfile) -> Dict[str, Any]:
             "standard_details": std_info,
             "recommended_regime": optimal_regime,
             "recommended_regime_ar": (
-                "النظام الضريبي المبسط (قانون 6 لسنة 2025)"
-                if optimal_regime == "SIMPLIFIED_LAW6"
+                (
+                    "معاملة تصرفات عقارية معفاة 0% لأقارب الدرجة الأولى (قانون 151 لسنة 2026)"
+                    if x_re_exempt == 1
+                    else "معاملة تصرفات عقارية للأفراد 2.5% بمهلة 60 يوماً (قانون 151 لسنة 2026)"
+                )
+                if optimal_regime == "REAL_ESTATE_ONLY"
                 else (
-                    "النظام الضريبي العادي (الأوفر حسب هامش الربح)"
-                    if law6_eligible
-                    else "النظام الضريبي العادي (لتجاوز سقف الـ 20 مليون جنيه للانضمام الأولي)"
+                    (
+                        "النظام الضريبي المبسط — سنة سماح التجاوز 20% حتى 24 مليون (قانون 6 لسنة 2025)"
+                        if (law6 and law6.get("grace_applied"))
+                        else "النظام الضريبي المبسط (قانون 6 لسنة 2025)"
+                    )
+                    if optimal_regime == "SIMPLIFIED_LAW6"
+                    else (
+                        "النظام الضريبي العادي (الأوفر حسب هامش الربح)"
+                        if law6_eligible
+                        else "النظام الضريبي العادي (لتجاوز سقف الـ 20 مليون جنيه للانضمام الأولي)"
+                    )
                 )
             ),
+            "break_even_margin_pct": break_even_margin_pct,
+            "actual_margin_pct": actual_margin_pct,
+            "law6_grace_applied": bool(law6 and law6.get("grace_applied")),
             "optimal_annual_tax_egp": optimal_income_tax,
             "annual_income_tax_savings_egp": income_tax_savings,
             "raw_penalty_egp": raw_pen,

@@ -315,7 +315,11 @@ def extract_profile_from_arabic_text(
             base["governorate"] = gov
             break
 
-    if not base.get("annual_revenue_egp") and not base.get("real_estate_sale_egp"):
+    has_other_financial_slots = any(
+        bool(base.get(k))
+        for k in ("annual_expenses_egp", "dispute_principal_egp", "delay_penalties_egp", "real_estate_sale_egp", "vat_refund_claim_egp")
+    )
+    if not base.get("annual_revenue_egp") and not has_other_financial_slots:
         bare = re.search(r"(\d+(?:[.,]\d+)?)\s*(مليون|ملايين|ألف|الف|الاف|آلاف|million|thousand|mn\b|m\b|k\b)", text, flags=re.IGNORECASE)
         if bare:
             amt = _parse_amount_value(bare.group(1), bare.group(2))
@@ -353,6 +357,13 @@ def extract_profile_from_arabic_text(
         compliant_filing_history=bool(base.get("compliant_filing_history", True)),
         real_estate_sale_egp=int(base.get("real_estate_sale_egp") or 0),
         real_estate_first_degree=bool(base.get("real_estate_first_degree", False)),
+        law6_grace_year_eligible=bool(
+            base.get("law6_grace_year_eligible", False)
+            or any(
+                k in lower_text
+                for k in ("منضم مسبقا", "منضم مسبقاً", "مسجل بالنظام المبسط", "تجاوزت لأول مرة", "سنة سماح", "already enrolled")
+            )
+        ),
     )
     return profile, signals
 
@@ -364,10 +375,223 @@ def _check_out_of_scope(text: str) -> Optional[Tuple[str, str]]:
     return None
 
 
-def _get_followups(intent: str, lang: str) -> List[str]:
+_EXTRA_FOLLOWUPS_AR = [
+    "متى يكون البقاء في النظام الضريبي العادي أوفر من النظام المبسط قانون 6؟",
+    "ما معايير الانضمام للقائمة البيضاء وكارت التميز لاسترداد القيمة المضافة في 7 أيام؟",
+    "ما الموعد النهائي لتقديم طلب إنهاء المنازعات الضريبية وفق القانون 152 لسنة 2026؟",
+    "هل يلزمني إمساك دفاتر محاسبية معقدة أم يكفي نظام السجلات المبسط؟",
+    "كيف يُقدَّم إقرار القيمة المضافة ربع السنوي للمنضمين لقانون 6 لسنة 2025؟",
+]
+
+_EXTRA_FOLLOWUPS_EN = [
+    "How do foreign investors qualify for the White List 7-day fast-track VAT refund?",
+    "What is the exact statutory deadline to file for Tax Dispute Settlement under Law No. 152 of 2026?",
+    "How does Second Package Law No. 151 of 2026 prevent double taxation on holding-subsidiary dividends?",
+    "How does the one-time 20% turnover grace buffer (up to 24M EGP) work during the 5-year lock-in?",
+]
+
+
+def _norm_q_key(s: str) -> str:
+    t = re.sub(r"[إأآا]", "ا", (s or "").lower())
+    t = re.sub(r"[ةه]", "ه", t).replace("ى", "ي")
+    return re.sub(r"[^\w\u0600-\u06FF]+", " ", t).strip()
+
+
+def _get_followups(
+    intent: str,
+    lang: str,
+    current_msg: str = "",
+    history: Optional[List[str]] = None,
+) -> List[str]:
+    asked = {_norm_q_key(x) for x in ([current_msg] + list(history or [])) if x}
+    pool = (
+        list(FOLLOWUPS_EN.get(intent, FOLLOWUPS_EN["DEFAULT"])) + _EXTRA_FOLLOWUPS_EN
+        if lang == "en"
+        else list(FOLLOWUPS_AR.get(intent, FOLLOWUPS_AR["LAW6_SIMPLIFIED_SME"])) + _EXTRA_FOLLOWUPS_AR
+    )
+    chosen: List[str] = []
+    for cand in pool:
+        ck = _norm_q_key(cand)
+        if any((ck == ak) or (len(ak) >= 18 and (ak in ck or ck in ak)) for ak in asked):
+            continue
+        if cand not in chosen:
+            chosen.append(cand)
+        if len(chosen) >= 3:
+            break
+    return chosen[:3]
+
+
+def _reconstruct_session_base_profile(
+    current_msg: str,
+    profile_override: Optional[Dict[str, Any]],
+    conversation_history: Optional[List[str]],
+) -> Optional[Dict[str, Any]]:
+    """
+    Carries forward prior financial figures across conversational turns when the user asks a
+    'what-if' or incremental update (e.g. `طب ولو عليا غرامات 100 ألف؟`), while starting fresh
+    whenever the user presents a brand-new standalone business/real-estate scenario.
+    """
+    if profile_override:
+        return dict(profile_override)
+    if not conversation_history:
+        return None
+
+    cur_xray = analyze_egyptian_dialect_xray(current_msg or "")
+    cur_slots = cur_xray.get("slots_egp", {})
+    low = (current_msg or "").strip().lower()
+    is_continuation_cue = bool(
+        re.match(r"^(?:طب|طيب|ولو|وماذا\s*لو|ومثلا|كمان|وعليا|ومصاريفي|وبالنسبة|what\s*if|and\s*if|suppose|also)", low)
+    )
+    # If user states a fresh primary revenue or real-estate value WITHOUT continuation cue, start clean
+    if not is_continuation_cue and (cur_slots.get("REV", 0) > 0 or cur_slots.get("RE_VAL", 0) > 0):
+        return None
+    # Only carry over history if current message either has continuation cue OR adds secondary slots (EXP/PEN/PRINC/VAT)
+    has_secondary_slot = any(cur_slots.get(k, 0) > 0 for k in ("EXP", "PEN", "PRINC", "VAT"))
+    if not (is_continuation_cue or has_secondary_slot):
+        return None
+
+    merged: Dict[str, Any] = {}
+    for past_msg in conversation_history[-4:]:
+        past_prof, _ = extract_profile_from_arabic_text(past_msg, base_profile=merged if merged else None)
+        if past_prof.annual_revenue_egp > 0:
+            merged["annual_revenue_egp"] = past_prof.annual_revenue_egp
+        if past_prof.annual_expenses_egp > 0:
+            merged["annual_expenses_egp"] = past_prof.annual_expenses_egp
+        if past_prof.dispute_principal_egp > 0:
+            merged["dispute_principal_egp"] = past_prof.dispute_principal_egp
+            merged["has_old_dispute_or_penalties"] = True
+        if past_prof.delay_penalties_egp > 0:
+            merged["delay_penalties_egp"] = past_prof.delay_penalties_egp
+            merged["has_old_dispute_or_penalties"] = True
+        if past_prof.vat_refund_claim_egp > 0:
+            merged["vat_refund_claim_egp"] = past_prof.vat_refund_claim_egp
+            merged["vat_registered"] = True
+        if past_prof.entity_type:
+            merged["entity_type"] = past_prof.entity_type
+        if past_prof.sector:
+            merged["sector"] = past_prof.sector
+        if past_prof.governorate:
+            merged["governorate"] = past_prof.governorate
+        merged["is_registered_previously"] = past_prof.is_registered_previously
+    return merged if merged else None
+
+
+def _build_procedural_answer(text: str, intent_code: str, lang: str) -> Optional[str]:
+    """
+    Authoritative Statutory & Procedural Q&A Synthesizer (Arabic & English):
+    Directly answers procedural, document, deadline, installment, and eligibility questions
+    without demanding numeric inputs when no arithmetic is needed.
+    """
+    q = _norm_q_key(text)
+
     if lang == "en":
-        return FOLLOWUPS_EN.get(intent, FOLLOWUPS_EN["DEFAULT"])[:3]
-    return FOLLOWUPS_AR.get(intent, FOLLOWUPS_AR["LAW6_SIMPLIFIED_SME"])[:3]
+        if any(k in q for k in ("document", "enroll", "register", "file")):
+            return (
+                "📋 **Required Documents & Enrollment Steps — Law No. 6 of 2025 (Effective `2025-03-01`, Permanent):**\n"
+                "1. **Valid ID / Commercial Register & Tax Card** of the entity or legal representative.\n"
+                "2. **Proof of Premises:** Lease or ownership contract.\n"
+                "3. **Electronic Enrollment:** Submit the Simplified Regime election form on `eta.gov.eg` and onboard onto **e-Invoicing (B2B) or e-Receipt (B2C)**.\n"
+                "4. **Statutory Relief (Art. 13):** Exempt from complex accounting books, stamp duty, development fees, dividend/capital-gains taxes, and routine tax audits for **5 years**."
+            )
+        if any(k in q for k in ("grace", "24m", "20", "exceed")):
+            return (
+                "🛡️ **One-Time 20% Turnover Grace Buffer — Law No. 6 of 2025 (Proven in Lean 4 Theorem T9):**\n"
+                "• Initial enrollment requires annual turnover strictly below **20,000,000 EGP**.\n"
+                "• Once enrolled, if your turnover exceeds 20M EGP **once** during the 5-year period by up to **20%** (up to **24,000,000 EGP**), you remain in the **1.5%** simplified bracket for that year without losing Law 6 status."
+            )
+        if any(k in q for k in ("dispute", "152", "deadline", "penalty", "cap", "installment")):
+            return (
+                "⚖️ **Dispute Settlement & Penalty Relief (Laws No. 5 & 7 of 2025 + Law No. 152 of 2026):**\n"
+                "• **Filing Deadline:** Law No. 152 of 2026 renews tax dispute settlement until **`2026-12-31`**.\n"
+                "• **100% Delay-Penalty Cap:** Under permanent **Law No. 7 of 2025**, delay penalties can never exceed **100% of principal tax**.\n"
+                "• **Installments (Executive Instructions No. 17 of 2025):** Unseized disputed principal tax may be paid in **quarterly installments over 1 year** without new late interest."
+            )
+        if any(k in q for k in ("white list", "whitelist", "vat", "149", "medical", "refund")):
+            return (
+                "⚡ **White List Fast-Track VAT Refund & Law No. 149 of 2026 Incentives (Effective `2026-08-01`):**\n"
+                "• **7-Day VAT Refund:** Compliant e-Invoicing taxpayers on the **White List / Excellence Card** qualify for VAT refunds within **7 working days** and **Advance Tax Ruling Unit** access.\n"
+                "• **Medical & Industrial VAT Relief (Law 149/2026):** Medical equipment VAT reduced from 14% to **5%**, dialysis inputs **0% exempt**, and industrial machinery VAT suspension extended up to **4 years**."
+            )
+        if any(k in q for k in ("dividend", "holding", "solidarity", "151", "standard")):
+            return (
+                "🏛️ **Corporate & Holding-Subsidiary Incentives — Law No. 151 of 2026 (Effective `2026-07-29`):**\n"
+                "• **Deductible Solidarity Contribution:** The **0.25%** healthcare solidarity contribution is now a **deductible tax expense**.\n"
+                "• **Holding-Subsidiary Dividend Relief:** Eliminates double taxation on dividends distributed between resident holding and subsidiary companies.\n"
+                "• **When Standard Beats Law 6:** Whenever your net profit margin falls below `rate / 22.5%` (e.g., `< 4.44%` at the 1.0% tier or `< 6.67%` at the 1.5% tier)."
+            )
+        return None
+
+    # Arabic procedural Q&A rules
+    if any(k in q for k in ("تقسيط", "اقساط", "قسط")):
+        return (
+            "💳 **قواعد تقسيط أصل الضريبة عند تسوية المنازعات (القانون 5 لسنة 2025، التعليمات التنفيذية 17 لسنة 2025، والقانون 152 لسنة 2026):**\n"
+            "1. **جواز التقسيط لمدة عام:** يجوز للممول تقسيط **أصل الضريبة المستحقة** على **أقساط ربع سنوية لمدة سنة كاملة** في الحالات غير المحجوز عليها.\n"
+            "2. **وقف العداد أثناء التقسيط:** لا يسري مقابل تأخير أو ضريبة إضافية جديدة عن فترة التقسيط طالما التزم الممول بسداد الأقساط في مواعيدها.\n"
+            "3. **الموعد الحتمي للتقديم:** يجب تقديم طلب إنهاء المنازعة عبر البوابة الإلكترونية أو المأمورية المختصة قبل **`2026-12-31`** وفق القانون 152 لسنة 2026."
+        )
+    if any(k in q for k in ("دفاتر", "سجلات", "امساك", "فحص")) and any(k in q for k in ("6", "مبسط", "صغير", "جديد", "5 سنوات")):
+        return (
+            "📘 **الإعفاء من الدفاتر المعقدة وتأجيل الفحص 5 سنوات (القانون رقم 6 لسنة 2025 — المادة 13، سارٍ بصفة دائمة من `2025-03-01`):**\n"
+            "1. **لا دفاتر محاسبية معقدة:** تُعفى المشروعات الخاضعة للقانون 6 من إمساك الدفاتر والسجلات والمستندات المنصوص عليها في قانون الإجراءات الضريبية الموحد، ويُكتفى بنظام مبسط ومنظومة الفاتورة/الإيصال الإلكتروني.\n"
+            "2. **عدم الفحص لمدة 5 سنوات:** لا تخضع إقرارات المنضمين للنظام المبسط للفحص الضريبي خلال **أول 5 سنوات** من تاريخ الانضمام.\n"
+            "3. **طي الصفحة لغير المسجلين:** إذا فتحت ملفاً ضريبياً جديداً اليوم، يُعتد بتاريخ التسجيل كبداية للنشاط **دون أي محاسبة أو غرامات بأثر رجعي** عن الفترات السابقة."
+        )
+    if any(k in q for k in ("مستندات", "اوراق", "شروط", "خطوات", "ازاي اشترك", "كيف انضم", "انضمام")) and not any(k in q for k in ("قرابه", "عقار", "شقه", "بيضاء", "قيمه مضافه")):
+        return (
+            "📋 **المستندات وخطوات الانضمام للنظام الضريبي المبسط (القانون رقم 6 لسنة 2025 — سارٍ بصفة دائمة من `2025-03-01`):**\n"
+            "1. **المستندات الأساسية البسيطة:** بطاقة الرقم القومي السارية (أو السجل التجاري للشركات)، عقد الإيجار أو التمليك لمقر النشاط، والبطاقة الضريبية إن وجدت.\n"
+            "2. **التقديم الإلكتروني:** الدخول على بوابة مصلحة الضرائب المصرية (`eta.gov.eg`) وتقديم نموذج اختيار المحاسبة وفق القانون رقم 6 لسنة 2025 (للمشروعات أقل من 20 مليون جنيه سنوياً).\n"
+            "3. **الشرط الإجرائي الوحيد:** الانضمام لمنظومة **الفاتورة الإلكترونية** (للتعامل مع شركات) أو **الإيصال الإلكتروني** (للتعامل مع مستهلك نهائي) طبقاً لمراحل الإلزام.\n"
+            "4. **المزايا الفورية:** ضريبة قطعية مبسطة (`0.4%` إلى `1.5%`)، إعفاء كامل من الدمغة ورسم التنمية وتوزيعات الأرباح، وإقرار قيمة مضافة ربع سنوي."
+        )
+    if any(k in q for k in ("تجاوز", "24 مليون", "15%", "20%", "خمس سنوات")):
+        return (
+            "🛡️ **حكم تجاوز سقف الـ 20 مليون جنيه خلال 5 سنوات (القانون 6 لسنة 2025 — مبرهن في النظرية 9 بنواة Lean 4):**\n"
+            "1. **سماح التجاوز لمرة واحدة بنسبة 20%:** إذا تجاوز حجم أعمالك السنوي حاجز 20 مليون جنيه بما لا يجاوز **20%** (أي حتى **24,000,000 ج.م**، مثل زيادة 15% ليصبح 23 مليوناً) **لمرة واحدة فقط** خلال فترة الـ 5 سنوات، **تظل متمتعاً بالنظام المبسط بشريحة `1.5%`** عن تلك السنة!\n"
+            "2. **متى تنتقل للنظام العادي؟** فقط إذا تجاوزت 24 مليون جنيه في سنة واحدة، أو تكرر تجاوز الـ 20 مليون جنيه مرة ثانية، وذلك اعتباراً من السنة التالية."
+        )
+    if any(k in q for k in ("تمويل", "100 الف", "مائه الف", "قرض", "تسهيلات تمويليه")):
+        return (
+            "🏦 **مبادرة التمويل الميسر لأول 100 ألف ممول بالنظام المبسط (الحزمة الثانية للتيسيرات 2026 — سارية من `2026-08-01`):**\n"
+            "1. **الفئة المستحقة:** أول **100,000 ممول** ينضمون ويلتزمون بالنظام الضريبي المبسط (قانون 6 لسنة 2025) ومنظومة الفاتورة/الإيصال الإلكتروني.\n"
+            "2. **آلية الاستفادة:** التقدم بشهادة الانضمام للنظام المبسط عبر جهاز تنمية المشروعات المتوسطة والصغيرة ومتناهية الصغر (`MSMEDA`) والبنوك المشاركة للحصول على تمويل تشغيلي ورأسمالي منخفض التكلفة."
+        )
+    if any(k in q for k in ("100%", "سقف", "قانون 7", "مقابل التاخير")) or ("152" in q or "منازعات" in q):
+        return (
+            "⚖️ **سقف الـ 100% لمقابل التأخير وإنهاء المنازعات (القانون 7 لسنة 2025 والقانون 152 لسنة 2026):**\n"
+            "1. **سقف قانون 7 لسنة 2025 (سارٍ بصفة دائمة من `2025-02-13`):** لا يجوز في جميع الأحوال أن يتجاوز مقابل التأخير أو الضريبة الإضافية **100% من أصل الضريبة المستحقة** مهما طالت سنوات النزاع (مبرهن في النظرية T4 بنواة `Lean 4`).\n"
+            "2. **قانون إنهاء المنازعات رقم 152 لسنة 2026:** يتيح التقدم بطلب تسوية المنازعات الضريبية المنظورة أمام لجان الطعن أو المحاكم في موعد أقصاه **`2026-12-31`**."
+        )
+    if any(k in q for k in ("قرابه", "درجه اولي", "مخالصه", "60 يوم", "تصرفات عقاريه", "تطبيق التصرفات")):
+        return (
+            "🏠 **ضوابط التصرفات العقارية وإعفاء الدرجة الأولى (القانون رقم 151 لسنة 2026 ودليل ETA أكتوبر 2026 — سارٍ من `2026-07-29`):**\n"
+            "1. **مستندات إعفاء الدرجة الأولى (0% ضريبة):** صورة عقد البيع أو الهبة + بطاقتا الرقم القومي + **مستند رسمي يثبت صلة القرابة من الدرجة الأولى** (شهادة ميلاد للأبناء/الوالدين أو وثيقة زواج للزوجين).\n"
+            "2. **ثبات نسبة 2.5% ومهلة 60 يوماً:** في البيع لغير الدرجة الأولى للأفراد غير الممارسين لنشاط تجاري، تثبت الضريبة عند **2.5% مقطوعة** مهما تكررت عمليات البيع، مع مد مهلة الإخطار والسداد إلى **60 يوماً** واستخراج شهادة المخالصة عبر **تطبيق التصرفات العقارية الإلكتروني**."
+        )
+    if any(k in q for k in ("بيضاء", "كارت التميز", "7 ايام", "ربع سنوي", "اجهزه طبيه", "149", "قيمه مضافه")):
+        return (
+            "⚡ **تيسيرات ضريبة القيمة المضافة والقائمة البيضاء (القانونان 149 و150 لسنة 2026 — ساريان من `2026-08-01`):**\n"
+            "1. **القائمة البيضاء وكارت التميز (رد الضريبة في 7 أيام):** الممولون الملتزمون بتقديم الإقرارات والفواتير الإلكترونية دون مخالفات مؤهلون لرد الرصيد الدائن خلال **7 أيام عمل فقط** وأولوية وحدة الرأي المسبق.\n"
+            "2. **الإقرار ربع السنوي للمشروعات الصغيرة:** المنضمون لقانون 6 لسنة 2025 يقدمون إقرار القيمة المضافة **كل 3 أشهر (ربع سنوي)** بدلاً من شهرياً.\n"
+            "3. **تخفيضات القانون 149 لسنة 2026:** خفض ضريبة القيمة المضافة على الأجهزة والمعدات الطبية من 14% إلى **5%**، وإعفاء مدخلات ومستلزمات الغسيل الكلوي (**0%** — النظرية T10 في `Lean 4`)."
+        )
+    if any(k in q for k in ("شرائح", "نسب قانون 6", "نسب النظام المبسط")):
+        return (
+            "📊 **شرائح ونسب النظام الضريبي المبسط الخمس (القانون رقم 6 لسنة 2025 — سارٍ بصفة دائمة من `2025-03-01`):**\n"
+            "1. **أقل من 500 ألف جنيه سنوياً:** ضريبة قطعية **`0.4%`** من حجم الأعمال.\n"
+            "2. **من 500 ألف إلى أقل من 2 مليون جنيه:** **`0.5%`** من حجم الأعمال.\n"
+            "3. **من 2 مليون إلى أقل من 3 ملايين جنيه:** **`0.75%`** من حجم الأعمال.\n"
+            "4. **من 3 ملايين إلى أقل من 10 ملايين جنيه:** **`1.0%`** من حجم الأعمال.\n"
+            "5. **من 10 ملايين إلى أقل من 20 مليون جنيه:** **`1.5%`** من حجم الأعمال (مع سماح تجاوز لمرة واحدة بنسبة 20% حتى **24 مليون جنيه** بنفس شريحة `1.5%`)."
+        )
+    if any(k in q for k in ("تكافليه", "عادي اوفر", "قابضه", "توزيعات", "0.4%", "0.5%")):
+        return (
+            "📊 **مقارنة النظام العادي بالمبسط ومزايا القانون 151 لسنة 2026 (سارٍ من `2026-07-29`):**\n"
+            "1. **متى يكون النظام العادي أوفر من قانون 6؟** عندما يكون نشاطك ذا **هامش ربح صافي منخفض جداً** (أقل من `نسبة شريحة قانون 6 ÷ 22.5%`، مثل تجارة الجملة والتوريدات بهامش ربح 1%–3%) أو في حالة تحقيق خسارة دفترية مؤيدة.\n"
+            "2. **خصم المساهمة التكافلية (0.25%) ومنع الازدواج:** أجاز القانون 151 لسنة 2026 خصم المساهمة التكافلية ضمن التكاليف واجبة الخصم، وأعفى توزيعات الأرباح المتبادلة بين الشركات القابضة والتابعة المقيمة.\n"
+            "3. **الفرق بين شريحة 0.4% و0.5%:** شريحة `0.4%` تنطبق على حجم أعمال **أقل من 500 ألف جنيه** سنوياً، بينما شريحة `0.5%` تنطبق من **500 ألف إلى أقل من 2 مليون جنيه**."
+        )
+    return None
 
 
 def _optional_gemini_multimodal(prompt: str, data_b64: str, mime_type: str) -> Optional[str]:
@@ -603,11 +827,17 @@ def answer_tax_question(
     dialect_xray = analyze_egyptian_dialect_xray(redacted_msg)
     record_question_topic(intent_pred["intent"])
     official_rag = search_official_eta_documents(redacted_msg, top_k=2)
-    profile, signals = extract_profile_from_arabic_text(redacted_msg, base_profile=profile_override)
+    session_base = _reconstruct_session_base_profile(redacted_msg, profile_override, conversation_history)
+    profile, signals = extract_profile_from_arabic_text(redacted_msg, base_profile=session_base)
+    if session_base and not profile_override and profile.annual_revenue_egp > 0:
+        signals.insert(0, f"ذاكرة الجلسة التفاعلية: دمج تلقائي مع بياناتك السابقة ({profile.annual_revenue_egp:,} ج.م)")
     cliff_alert = compute_cliff_edge_sensitivity_alert(profile.annual_revenue_egp, profile.annual_expenses_egp)
     quality_alerts = validate_input_data_quality(profile, lang=resolved_lang)
 
-    has_numbers = any(
+    is_general_rule_question = bool(
+        re.match(r"^(?:ماذا\s*يحدث\s*اذا|ماذا\s*يحدث\s*إذا|كيف\s*استفيد|كيف\s*أستفيد|how\s*does\s*the)", redacted_msg.strip().lower())
+    )
+    has_numbers = (not is_general_rule_question) and any(
         [
             profile.annual_revenue_egp > 0,
             profile.delay_penalties_egp > 0,
@@ -616,18 +846,19 @@ def answer_tax_question(
             profile.vat_refund_claim_egp > 0,
         ]
     )
-    followups = _get_followups(intent_pred["intent"], resolved_lang)
+    followups = _get_followups(intent_pred["intent"], resolved_lang, current_msg=redacted_msg, history=conversation_history)
 
     if not has_numbers:
+        proc_ans = _build_procedural_answer(redacted_msg, intent_pred["intent"], resolved_lang)
         sov_no_num = generate_sovereign_advisory(
             llm_mode=llm_mode,
             explicit_model=llm_model,
             user_query=redacted_msg,
             lang=resolved_lang,
-            locked_facts_summary=f"Intent={intent_pred['intent_ar']} ({intent_pred['confidence_pct']}%). No financial numbers provided yet; anonymous inquiry without personal ID is fully supported.",
+            locked_facts_summary=proc_ans[:320] if proc_ans else f"{intent_pred['intent_ar']} ({intent_pred['confidence_pct']}%)",
             rag_passages=official_rag.get("matches", []),
             data_quality_alerts=quality_alerts,
-            allowed_integers={6, 5, 7, 20, 24, 60, 100, 148, 149, 150, 151, 152, 153},
+            allowed_integers={6, 5, 7, 13, 14, 15, 17, 20, 24, 25, 30, 60, 100, 148, 149, 150, 151, 152, 153, 167, 100000, 20000000, 24000000},
         )
         sov_block = ""
         if sov_no_num.get("enabled") and sov_no_num.get("advisory_text"):
@@ -639,20 +870,25 @@ def answer_tax_question(
             sov_block = hdr + sov_no_num["advisory_text"]
 
         if resolved_lang == "en":
-            return {
-                "lang": "en",
-                "out_of_scope": False,
-                "escalation": None,
-                "reply_ar": (
+            core_en = (
+                proc_ans
+                + "\n\n💡 **Optional:** Share your approximate turnover & expenses (without any personal IDs) anytime to generate a `Lean 4` certified savings calculation."
+                if proc_ans
+                else (
                     "Welcome to **Moyasser AI — Egyptian Tax Facilitation Copilot (Track TAX-02)**!\n"
                     "Please share your approximate figures in English (without any personal IDs or tax registration numbers) so our "
                     "**SciPy HiGHS MILP Optimizer + Lean 4.36.0 Formal Kernel (10 theorems, 0 sorry)** can compute and certify your exact position.\n\n"
                     "Examples for Foreign Investors & SMEs:\n"
                     "• `My software subsidiary in Cairo has annual revenue of 12 million EGP, expenses of 7.5 million EGP, and a VAT refund claim of 450 thousand EGP.`\n"
                     "• `We have an old tax dispute with principal 100 thousand EGP and delay penalties 180 thousand EGP.`"
-                    + sov_block
-                    + f"\n\nℹ️ _{NON_BINDING_DISCLAIMER_EN}_"
-                ),
+                )
+            )
+            return {
+                "lang": "en",
+                "out_of_scope": False,
+                "escalation": None,
+                "procedural_answered": bool(proc_ans),
+                "reply_ar": core_en + sov_block + f"\n\nℹ️ _{NON_BINDING_DISCLAIMER_EN}_",
                 "pii_protection": pii_report,
                 "ml_intent": intent_pred,
                 "data_quality_alerts": quality_alerts,
@@ -669,20 +905,27 @@ def answer_tax_question(
             top_m = official_rag["matches"][0]
             rag_note = (
                 f"\n\n📚 **المرجع الرسمي المعتمد:** {top_m['title']} (صفحة {top_m['page']})\n"
-                f"«{top_m['excerpt'][:210]}...»"
+                f"«{top_m['excerpt'][:230]}...»"
             )
+
+        if proc_ans:
+            core_ar = (
+                proc_ans
+                + "\n\n💡 **لحساب الوفر المالي الموثّق:** يمكنك أيضاً كتابة حجم أعمالك أو مصروفاتك التقريبية في أي وقت لإصدار شهادة إثبات رياضي من نواة `Lean 4`."
+            )
+        else:
+            core_ar = (
+                f"🧠 **المسار الضريبي المصنّف ({intent_pred['confidence_pct']}%):** {intent_pred['intent_ar']}\n\n"
+                "يرجى ذكر الأرقام المالية التقريبية لحالتك (مثل حجم الأعمال السنوي، المصروفات، أو قيمة التصرف العقاري — **دون الحاجة لإدخال الرقم القومي أو رقم التسجيل الضريبي**) "
+                "لنحسب لك المسار الأوفر قانونياً ونوثّقه بشهادة إثبات رياضي من نواة `Lean 4`."
+            )
+
         return {
             "lang": "ar",
             "out_of_scope": False,
             "escalation": None,
-            "reply_ar": (
-                f"🧠 **المسار الضريبي المصنّف ({intent_pred['confidence_pct']}%):** {intent_pred['intent_ar']}\n\n"
-                "يرجى ذكر الأرقام المالية التقريبية لحالتك (مثل حجم الأعمال السنوي، المصروفات، أو قيمة التصرف العقاري — **دون الحاجة لإدخال الرقم القومي أو رقم التسجيل الضريبي**) "
-                "لنحسب لك المسار الأوفر قانونياً ونوثّقه بشهادة إثبات رياضي من نواة `Lean 4`."
-                + sov_block
-                + rag_note
-                + f"\n\nℹ️ _{NON_BINDING_DISCLAIMER_AR}_"
-            ),
+            "procedural_answered": bool(proc_ans),
+            "reply_ar": core_ar + sov_block + rag_note + f"\n\nℹ️ _{NON_BINDING_DISCLAIMER_AR}_",
             "pii_protection": pii_report,
             "ml_intent": intent_pred,
             "data_quality_alerts": quality_alerts,

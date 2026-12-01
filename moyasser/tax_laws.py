@@ -202,27 +202,46 @@ def evaluate_citation_deadlines(
 ELITE_SERVICE_CENTERS: Dict[str, str] = {
     "القاهرة": "مركز الخدمات الضريبية المتميزة — القاهرة الجديدة (أو بوابة مصلحة الضرائب المصرية ETA / E-Tax)",
     "الجيزة": "مركز الخدمات الضريبية المتميزة — الشيخ زايد (أو بوابة ETA الإلكترونية)",
-    "الإسكندرية": "مركز الخدمات الضريبية المتميزة — العلمين الجديدة / منطقة الإسكندرية الضريبية (أو بوابة ETA)",
+    "الإسكندرية": "مركز الخدمات الضريبية المتميزة — سموحة / برج العرب (أو بوابة ETA الإلكترونية)",
+    "مطروح": "مركز الخدمات الضريبية المتميزة — العلمين الجديدة (أو بوابة ETA الإلكترونية)",
+    "الدلتا": "وحدات خدمات المستثمرين بمناطق الدلتا الضريبية (المنصورة / طنطا) وبوابة ETA الإلكترونية",
+    "الصعيد": "وحدات دعم المستثمرين بمناطق الصعيد الضريبية (أسيوط / سوهاج / أسوان) وبوابة ETA الإلكترونية",
     "أخرى": "بوابة مصلحة الضرائب المصرية (eta.gov.eg) + مراكز الخدمات المتميزة (القاهرة الجديدة / الشيخ زايد / العلمين)",
 }
 
+LAW6_GRACE_CEILING_EGP = 24_000_000
 
-def get_law6_bracket(annual_revenue: int) -> Optional[Dict[str, Any]]:
-    """Returns exact Law No. 6 of 2025 bracket metadata or None if >= 20,000,000 EGP."""
+
+def get_law6_bracket(annual_revenue: int, allow_grace_24m: bool = False) -> Optional[Dict[str, Any]]:
+    """
+    Returns exact Law No. 6 of 2025 bracket metadata, supporting the statutory one-time 20%
+    turnover grace ceiling (up to 24,000,000 EGP at 1.5%) proven in Lean 4 Theorem 9.
+    """
     rev = max(0, int(annual_revenue))
-    if rev >= LAW6_CEILING_EGP:
-        return None
-    for upper, bps, rate_str, label in LAW6_BRACKETS:
-        if rev < upper:
-            return {
-                "eligible": True,
-                "upper_bound": upper,
-                "rate_bps": bps,
-                "rate_pct": bps / 100.0,
-                "rate_label": rate_str,
-                "bracket_label": label,
-                "tax_egp": (rev * bps) // 10_000,
-            }
+    if rev < LAW6_CEILING_EGP:
+        for upper, bps, rate_str, label in LAW6_BRACKETS:
+            if rev < upper:
+                return {
+                    "eligible": True,
+                    "grace_applied": False,
+                    "upper_bound": upper,
+                    "rate_bps": bps,
+                    "rate_pct": bps / 100.0,
+                    "rate_label": rate_str,
+                    "bracket_label": label,
+                    "tax_egp": (rev * bps) // 10_000,
+                }
+    if allow_grace_24m and LAW6_CEILING_EGP <= rev <= LAW6_GRACE_CEILING_EGP:
+        return {
+            "eligible": True,
+            "grace_applied": True,
+            "upper_bound": LAW6_GRACE_CEILING_EGP,
+            "rate_bps": 150,
+            "rate_pct": 1.5,
+            "rate_label": "1.5% (سماح تجاوز 20%)",
+            "bracket_label": "سنة سماح التجاوز لمرة واحدة (20 إلى 24 مليون جنيه — قانون 6/2025)",
+            "tax_egp": (rev * 150) // 10_000,
+        }
     return None
 
 

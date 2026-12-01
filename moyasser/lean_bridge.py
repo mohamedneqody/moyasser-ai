@@ -38,11 +38,11 @@ def verify_solution_with_lean4(
     claimed_optimal_tax: int,
     claimed_final_penalty: int,
     claimed_real_estate_tax: int,
+    grace_year_eligible: bool = False,
 ) -> Dict[str, Any]:
     """
     Executes the native Lean 4 verified checker (`moyasser_verifier.exe`) against the
-    optimizer's proposed solution. Raises no unhandled crash; returns explicit
-    `lean4_verified` status, execution time in milliseconds, theorem list, and SHA-256 hash.
+    optimizer's proposed solution (10 machine-checked theorems, 0 sorry).
     """
     t0 = time.perf_counter()
     bin_path = find_lean_verifier_binary()
@@ -57,6 +57,7 @@ def verify_solution_with_lean4(
         str(max(0, int(claimed_optimal_tax))),
         str(max(0, int(claimed_final_penalty))),
         str(max(0, int(claimed_real_estate_tax))),
+        "1" if grace_year_eligible else "0",
     ]
 
     theorems = [

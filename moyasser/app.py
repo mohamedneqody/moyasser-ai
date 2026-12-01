@@ -15,7 +15,13 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from .ai_assistant import answer_tax_question, process_voice_query, redact_pii, scan_document
-from .analytics_store import get_ministry_summary, list_escalations, record_assessment, record_escalation
+from .analytics_store import (
+    get_ministry_summary,
+    list_escalations,
+    record_assessment,
+    record_escalation,
+    resolve_escalation_ticket,
+)
 from .lean_bridge import find_lean_verifier_binary
 from .ml_models import (
     get_official_mof_fiscal_forecast,
@@ -73,6 +79,7 @@ class ProfilePayload(BaseModel):
     annual_revenue_egp: int = Field(default=0, ge=0, le=50_000_000_000)
     annual_expenses_egp: int = Field(default=0, ge=0, le=50_000_000_000)
     is_registered_previously: bool = True
+    law6_grace_year_eligible: bool = False
     has_old_dispute_or_penalties: bool = False
     dispute_principal_egp: int = Field(default=0, ge=0, le=10_000_000_000)
     delay_penalties_egp: int = Field(default=0, ge=0, le=10_000_000_000)
@@ -269,9 +276,29 @@ def api_escalate(payload: EscalationPayload):
     return JSONResponse(content=ticket)
 
 
+class ResolveEscalationPayload(BaseModel):
+    ticket_id: str = Field(..., min_length=6, max_length=32, pattern="^ETA-ESC-[A-Z0-9]+$")
+    officer_note: str = Field(default="تمت مراجعة الحالة والرد من مختص خدمات المستثمرين.", min_length=3, max_length=600)
+
+
 @app.get("/api/officer/escalations")
 def api_list_escalations():
     return JSONResponse(content={"escalations": list_escalations(20)})
+
+
+@app.post("/api/officer/escalations/resolve")
+def api_resolve_escalation(
+    payload: ResolveEscalationPayload,
+    x_eta_officer_key: Optional[str] = Header(default=None, alias="X-ETA-Officer-Key"),
+):
+    provided_key = (x_eta_officer_key or "").strip()
+    if not provided_key or not hmac.compare_digest(provided_key.encode("utf-8"), _OFFICER_AUTH_KEY.encode("utf-8")):
+        raise HTTPException(
+            status_code=403,
+            detail="غير مصرح: إغلاق التذاكر المحالة يتطلب رمز صلاحية موظف مصلحة الضرائب (X-ETA-Officer-Key).",
+        )
+    clean_note, _ = redact_pii(payload.officer_note)
+    return JSONResponse(content=resolve_escalation_ticket(payload.ticket_id, clean_note))
 
 
 _OFFICER_AUTH_KEY = os.environ.get("MOYASSER_OFFICER_KEY", "ETA-2026-OFFICER")
@@ -317,6 +344,15 @@ def api_report_html(payload: ProfilePayload):
         content=html_doc,
         headers={"Content-Disposition": 'attachment; filename="moyasser_roadmap.html"'},
     )
+
+
+@app.post("/api/report/print")
+def api_report_print(payload: ProfilePayload):
+    p_dict = payload.model_dump()
+    p_dict["business_name"] = redact_pii(p_dict["business_name"])[0]
+    result = optimize_tax_strategy(TaxpayerProfile(**p_dict))
+    html_doc = build_arabic_roadmap_html(result, auto_print=True)
+    return HTMLResponse(content=html_doc)
 
 
 @app.post("/api/report/pdf")
