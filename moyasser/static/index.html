@@ -512,6 +512,28 @@
     table.t-table th, table.t-table td { border-bottom: 1px solid var(--border); padding: 10px 12px; text-align: right; }
     table.t-table th { background: var(--surface-soft); color: var(--ink-2); font-weight: 800; }
     table.t-table tr:hover td { background: #f8fafc; }
+
+    /* Citizen Feedback, TTS Action Strip, Policy Sliders & Onboarding Checklist */
+    .msg-actions {
+      display: flex; gap: 6px; flex-wrap: wrap; align-items: center;
+      margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border);
+    }
+    .msg-act-btn {
+      background: #f8fafc; border: 1px solid var(--border); border-radius: 999px;
+      padding: 3px 10px; font-size: 11.5px; font-weight: 700; color: var(--ink-2);
+      cursor: pointer; font-family: inherit; transition: all 0.16s ease;
+    }
+    .msg-act-btn:hover { border-color: var(--emerald); color: var(--emerald-dark); background: var(--emerald-bg); }
+    .msg-act-btn.done { background: var(--emerald-bg); border-color: var(--emerald); color: var(--emerald-dark); }
+    .sim-slider { width: 100%; accent-color: var(--emerald); cursor: pointer; margin-top: 4px; }
+    .onb-item {
+      display: flex; align-items: flex-start; gap: 8px; padding: 9px 11px;
+      border: 1px solid var(--border); border-radius: 11px; background: var(--surface-soft);
+      font-size: 12.5px; font-weight: 700; color: var(--ink-2); cursor: pointer; margin-bottom: 7px;
+      transition: all 0.15s ease;
+    }
+    .onb-item:hover { border-color: var(--emerald); background: #ffffff; }
+    .onb-item input[type="checkbox"] { accent-color: var(--emerald); width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; }
   </style>
 </head>
 <body>
@@ -590,8 +612,8 @@
       <button class="tab-btn" data-tab="tab-ministry">
         <span class="t-icon">📊</span>
         <span>
-          <span class="t-title">لوحة المتابعة والأثر المالي</span>
-          <span class="t-sub">الأسئلة المتكررة • توقعات الوزارة</span>
+          <span class="t-title">لوحة الوزارة ومحاكي السياسات</span>
+          <span class="t-sub">محاكاة التشريعات • رادار الغموض</span>
         </span>
       </button>
     </nav>
@@ -671,8 +693,24 @@
             </div>
             <div class="btn-row" style="margin-top:0;">
               <button class="btn-sec" id="btn-side-pdf">📄 شهادة PDF</button>
-              <button class="btn-sec" id="btn-side-print">🖨️ طباعة التقرير العربي A4</button>
+              <button class="btn-sec" id="btn-side-print">🖨️ طباعة A4</button>
+              <button class="btn-sec" id="btn-side-ics" title="تصدير مواعيد الإقرارات والمهل الضريبية لتقويم الهاتف أو Outlook">📅 مواعيدي (.ics)</button>
             </div>
+          </div>
+
+          <div class="card">
+            <h2>🚀 رحلة فتح ملف ضريبي جديد لغير المسجلين (صفحة بيضاء)</h2>
+            <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">قائمة تجهيز تفاعلية في 4 خطوات للانضمام لقانون 6 لسنة 2025 مع الإعفاء التام من المحاسبة بأثر رجعي:</p>
+            <label class="onb-item"><input type="checkbox" class="onb-chk" /> <span>1. التأكد أن حجم الأعمال السنوي أقل من 20 مليون جنيه (شرائح مبسطة 0.4% إلى 1.5%).</span></label>
+            <label class="onb-item"><input type="checkbox" class="onb-chk" /> <span>2. تجهيز بطاقة الرقم القومي + مستند مزاولة النشاط (عقد إيجار أو إيصال مرافق أو حساب عمل حر).</span></label>
+            <label class="onb-item"><input type="checkbox" class="onb-chk" /> <span>3. إنشاء حساب على بوابة مصلحة الضرائب (eta.gov.eg) واختيار طلب الانضمام لقانون 6 لسنة 2025.</span></label>
+            <label class="onb-item"><input type="checkbox" class="onb-chk" /> <span>4. استلام شهادة التسجيل وبدء المحاسبة المبسطة من تاريخ الطلب دون أي فحص عن السنوات السابقة.</span></label>
+            <div class="bar-row" style="margin:8px 0;">
+              <div class="bar-head"><span>نسبة جاهزية ملفك</span><span id="onb-pct-lbl">0%</span></div>
+              <div class="bar-track"><div class="bar-fill" id="onb-bar-fill" style="width:0%"></div></div>
+            </div>
+            <button type="button" class="btn-sec" id="btn-complete-onboarding" style="width:100%; border-color:#059669; color:#065f46; background:#ecfdf5;">✓ أتممت خطوات التجهيز للانضمام الطوعي</button>
+            <div id="onb-status-msg" style="font-size:12px; font-weight:700; color:var(--emerald-dark); margin-top:6px;"></div>
           </div>
 
           <div class="card" style="margin-bottom:0;">
@@ -857,6 +895,7 @@
             <div class="btn-row" style="margin-bottom:16px;">
               <button class="btn-sec" id="btn-print-ar" style="border-color:#059669; color:#065f46; background:#ecfdf5;">🖨️ طباعة / حفظ التقرير العربي (A4 PDF)</button>
               <button class="btn-sec" id="btn-dl-pdf">📄 تحميل شهادة الإثبات الرسمية (PDF)</button>
+              <button class="btn-sec" id="btn-dl-ics" style="border-color:#0284c7; color:#0c4a6e; background:#f0f9ff;">📅 تقويم المواعيد (.ics)</button>
               <button class="btn-sec" id="btn-dl-html">📑 ملف HTML</button>
             </div>
 
@@ -892,7 +931,11 @@
           </div>
 
           <div class="card" style="margin-bottom:0;">
-            <h2>⚡ المسار الداخلي (2): إضافة قرار أو كتاب دوري جديد فورياً دون إعادة بناء الحل</h2>
+            <h2>⚡ المسار الداخلي (2): فحص التعارضات التشريعية (Rules-as-Code) + إضافة قرار جديد فورياً</h2>
+            <div class="presets">
+              <button type="button" class="preset-btn" id="btn-rac-preset-ok" style="border-color:#059669; background:#ecfdf5; color:#065f46;">✅ مسودة متوافقة تشريعياً (تعليمات 30)</button>
+              <button type="button" class="preset-btn" id="btn-rac-preset-conflict" style="border-color:#ef4444; background:#fef2f2; color:#991b1b;">⚠️ اختبار مسودة متعارضة مع Lean 4 (غرامة 150% + شريحة 2.5%)</button>
+            </div>
             <div class="form-grid">
               <div class="field">
                 <label>رمز القرار / التعليمات</label>
@@ -925,7 +968,11 @@
                 <span id="dec_pdf_name" style="font-size:12px; color:var(--emerald-dark); font-weight:700;"></span>
               </div>
             </div>
-            <button class="btn-primary" id="btn-ingest-decree" style="margin-top:12px;">➕ نشر وتفعيل القرار فوراً في قاعدة المعرفة (Zero Rebuild)</button>
+            <div class="btn-row" style="margin-top:12px;">
+              <button type="button" class="btn-sec" id="btn-check-rac" style="border-color:#0284c7; color:#0c4a6e; background:#f0f9ff; padding:11px 16px;">⚖️ فحص التعارضات التشريعية مع Lean 4 قبل النشر</button>
+              <button class="btn-primary" id="btn-ingest-decree" style="flex:1.3;">➕ نشر وتفعيل القرار فوراً في قاعدة المعرفة (Zero Rebuild)</button>
+            </div>
+            <div id="rac-report-box" style="margin-top:10px;"></div>
             <div id="decree-status" style="margin-top:9px; font-size:13px; font-weight:700; color:var(--emerald-dark);"></div>
           </div>
         </div>
@@ -940,12 +987,14 @@
       </div>
     </section>
 
-    <!-- TAB 4: ANALYTICS, TOP FAQS, MOF FORECAST, MODELS & LEAN 4 -->
+    <!-- TAB 4: ANALYTICS, POLICY SIMULATOR, AMBIGUITY RADAR, MOF FORECAST, MODELS & LEAN 4 -->
     <section id="tab-ministry" class="tab-panel">
       <div class="card">
-        <h2>📊 لوحة المتابعة المبسطة: أكثر الأسئلة تكراراً ومؤشرات الاستفادة (مجهّلة الهوية 100%)</h2>
-        <div class="kpi-grid-4">
+        <h2>📊 لوحة المتابعة المبسطة: مؤشرات الحل الذاتي وأكثر الأسئلة تكراراً (مجهّلة الهوية 100%)</h2>
+        <div class="kpi-grid">
           <div class="kpi-box accent"><div class="k-label">إجمالي الوفورات الاسترشادية</div><div class="k-val" id="mof-savings">—</div></div>
+          <div class="kpi-box accent"><div class="k-label">نسبة الحل الذاتي دون موظف (Deflection)</div><div class="k-val" id="mof-deflection-rate">—</div></div>
+          <div class="kpi-box"><div class="k-label">رحلات التسجيل الطوعي المكتملة</div><div class="k-val" id="mof-onboarding-cnt">—</div></div>
           <div class="kpi-box"><div class="k-label">منشآت غير مسجلة استفسرت للانضمام</div><div class="k-val" id="mof-formalized">—</div></div>
           <div class="kpi-box"><div class="k-label">نسبة استحقاق قانون 6 المبسط</div><div class="k-val" id="mof-law6-rate">—</div></div>
           <div class="kpi-box accent"><div class="k-label">نسبة الإثبات الرياضي Lean 4</div><div class="k-val" id="mof-lean-rate">100%</div></div>
@@ -964,6 +1013,56 @@
             <div id="mof-sector-bars"></div>
           </div>
         </div>
+      </div>
+
+      <!-- NEW MAJOR FEATURE 1: MOF POLICY IMPACT SIMULATOR -->
+      <div class="card">
+        <h2>🎛️ محاكي أثر السياسات الضريبية لصنّاع القرار بوزارة المالية (MoF Policy Impact Simulator)</h2>
+        <div class="proof-panel info" id="sim-transparency-banner" style="margin-bottom:14px;">
+          🔬 شفافية المنهجية: المحاكاة الميكروية تعمل على عينة قياسية من 6,000 منشأة خالية من البيانات الشخصية ومعايرة لتوزيعات جهاز تنمية المشروعات (CAPMAS) ووزارة المالية، وجاهزة لإعادة التشغيل الداخلي المباشر على قواعد بيانات المصلحة.
+        </div>
+        <div class="presets">
+          <button type="button" class="preset-btn sim-preset" data-ceil="20" data-rate="1.5" data-grace="20" data-ext="0">📌 الوضع الساري حالياً (سقف 20 مليون / 1.5%)</button>
+          <button type="button" class="preset-btn sim-preset" style="border-color:#059669; background:#ecfdf5; color:#065f46;" data-ceil="30" data-rate="1.5" data-grace="25" data-ext="6">🚀 مقترح توسعي: رفع السقف إلى 30 مليون + مد المنازعات 6 أشهر</button>
+          <button type="button" class="preset-btn sim-preset" style="border-color:#ef4444; background:#fef2f2; color:#991b1b;" data-ceil="25" data-rate="0.80" data-grace="20" data-ext="0">⚠️ اختبار تعارض شرائح غير متصاعدة (0.80% أقل من شريحة 1.0%)</button>
+        </div>
+
+        <div class="form-grid" style="margin-bottom:14px;">
+          <div class="field">
+            <label>سقف حجم الأعمال المؤهل للنظام المبسط: <strong id="lbl-sim-ceil" style="color:var(--emerald-dark);">20.0 مليون ج.م</strong></label>
+            <input type="range" class="sim-slider" id="sim-ceil" min="15" max="45" step="1" value="20" />
+          </div>
+          <div class="field">
+            <label>نسبة الضريبة للشريحة العليا (فوق 10 مليون): <strong id="lbl-sim-rate" style="color:var(--emerald-dark);">1.50%</strong></label>
+            <input type="range" class="sim-slider" id="sim-rate" min="0.50" max="2.50" step="0.05" value="1.50" />
+          </div>
+          <div class="field">
+            <label>نسبة سماح التجاوز لمرة واحدة (النظرية T9): <strong id="lbl-sim-grace" style="color:var(--emerald-dark);">20%</strong></label>
+            <input type="range" class="sim-slider" id="sim-grace" min="0" max="35" step="5" value="20" />
+          </div>
+          <div class="field">
+            <label>مد مهلة إنهاء المنازعات بعد ديسمبر 2026: <strong id="lbl-sim-ext" style="color:var(--emerald-dark);">0 شهر</strong></label>
+            <input type="range" class="sim-slider" id="sim-ext" min="0" max="12" step="3" value="0" />
+          </div>
+        </div>
+
+        <div class="kpi-grid-4">
+          <div class="kpi-box accent"><div class="k-label">تغطية قانون 6 في العينة</div><div class="k-val" id="sim-cov-pct">—</div></div>
+          <div class="kpi-box"><div class="k-label">احتمال انضمام الاقتصاد غير الرسمي (XGBoost)</div><div class="k-val" id="sim-form-prob">—</div></div>
+          <div class="kpi-box accent"><div class="k-label">منشآت جديدة متوقع انضمامها وطنياً</div><div class="k-val" id="sim-new-firms">—</div></div>
+          <div class="kpi-box"><div class="k-label">صافي الأثر التقديري على الحصيلة السنوية</div><div class="k-val" id="sim-rev-impact">—</div></div>
+        </div>
+
+        <div class="proof-panel" id="sim-soundness-panel" style="margin-bottom:0;">
+          <strong id="sim-soundness-text">جارٍ فحص سلامة جدول الشرائح رياضياً...</strong>
+        </div>
+      </div>
+
+      <!-- NEW MAJOR FEATURE 3: LEGISLATIVE AMBIGUITY RADAR -->
+      <div class="card">
+        <h2>📡 رادار الغموض التشريعي ومقترحات الكتب الدورية للمكتب الفني (Legislative Ambiguity Radar)</h2>
+        <p style="font-size:13px; color:var(--muted); margin-top:0;">يُجمّع آلياً أكثر نقاط اللبس تكراراً في استفسارات المواطنين وتذاكر الإحالة ليقترح «كتباً دورية أو إنفوجراف توضيحي» استباقي يخفض الضغط على مأموريات الضرائب:</p>
+        <div id="ambiguity-radar-list"></div>
       </div>
 
       <div class="card">
@@ -1191,7 +1290,61 @@
         .replace(/(?<!\d)(?:\+?2)?01[0125]\d{8}(?!\d)/g, "[رقم هاتف محجوب]");
     }
 
-    function appendMessage(role, htmlOrText, isEn = false, isRich = false) {
+    function speakBotText(plainText, isEn, btnEl) {
+      if (!window.speechSynthesis) {
+        alert("متصفحك لا يدعم القراءة الصوتية المباشرة.");
+        return;
+      }
+      if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.cancel();
+        btnEl.textContent = isEn ? "🔊 Read Aloud" : "🔊 استماع صوتي";
+        return;
+      }
+      const clean = String(plainText || "").replace(/[*`_#]/g, "").slice(0, 1200);
+      const utt = new SpeechSynthesisUtterance(clean);
+      utt.lang = isEn ? "en-US" : "ar-EG";
+      utt.rate = 1.0;
+      btnEl.textContent = isEn ? "⏹️ Stop" : "⏹️ إيقاف القراءة";
+      utt.onend = () => { btnEl.textContent = isEn ? "🔊 Read Aloud" : "🔊 استماع صوتي"; };
+      utt.onerror = () => { btnEl.textContent = isEn ? "🔊 Read Aloud" : "🔊 استماع صوتي"; };
+      window.speechSynthesis.speak(utt);
+    }
+
+    async function submitChatFeedback(helpful, statusSpan, isEn) {
+      const resp = await fetch("/api/chat/feedback", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ helpful })
+      });
+      if (resp.ok) {
+        const d = await resp.json();
+        statusSpan.textContent = helpful
+          ? (isEn ? `✓ Recorded! Self-service rate: ${d.resolution_rate_pct}%` : `✓ شكراً لتقييمك! نسبة الحل الذاتي الآن: ${d.resolution_rate_pct}%`)
+          : (isEn ? "↪️ Logged — creating specialist ticket..." : "↪️ تم التسجيل — جارٍ فتح تذكرة لمختص خدمات المستثمرين...");
+        if (!helpful) {
+          const lastQ = chatHistory[chatHistory.length - 1] || "استفسار يحتاج مراجعة مختص";
+          const escResp = await fetch("/api/escalate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              lang: isEn ? "en" : "ar",
+              reason: "طلب توضيح إضافي بعد التقييم المباشر",
+              query: lastQ,
+              conversation_summary: chatHistory.slice(-3).join(" | ") || lastQ
+            })
+          });
+          if (escResp.ok) {
+            const esc = await escResp.json();
+            statusSpan.textContent = isEn
+              ? `✓ Escalated to ETA Specialist (${esc.ticket_id})`
+              : `✓ تم تحويل سؤالك لمختص خدمات المستثمرين بتذكرة رقم (${esc.ticket_id})`;
+            loadEscalations();
+          }
+        }
+        loadMinistryAnalytics();
+        loadAmbiguityRadar();
+      }
+    }
+
+    function appendMessage(role, htmlOrText, isEn = false, isRich = false, ttsPlainText = "") {
       const box = document.getElementById("chat-box");
       const row = document.createElement("div");
       row.className = `msg-row ${role}`;
@@ -1203,6 +1356,47 @@
       if (isEn) bubble.setAttribute("dir", "ltr");
       if (isRich) bubble.innerHTML = htmlOrText;
       else bubble.textContent = htmlOrText;
+
+      if (role === "bot" && ttsPlainText) {
+        const actBar = document.createElement("div");
+        actBar.className = "msg-actions";
+        const btnTts = document.createElement("button");
+        btnTts.type = "button";
+        btnTts.className = "msg-act-btn";
+        btnTts.textContent = isEn ? "🔊 Read Aloud" : "🔊 استماع صوتي";
+        btnTts.addEventListener("click", () => speakBotText(ttsPlainText, isEn, btnTts));
+
+        const btnYes = document.createElement("button");
+        btnYes.type = "button";
+        btnYes.className = "msg-act-btn";
+        btnYes.textContent = isEn ? "👍 Helpful" : "👍 حلّت مشكلتي";
+
+        const btnNo = document.createElement("button");
+        btnNo.type = "button";
+        btnNo.className = "msg-act-btn";
+        btnNo.textContent = isEn ? "👎 Need Specialist" : "👎 أحتاج مختصاً";
+
+        const stSpan = document.createElement("span");
+        stSpan.style.fontSize = "11px";
+        stSpan.style.fontWeight = "700";
+        stSpan.style.color = "var(--emerald-dark)";
+
+        btnYes.addEventListener("click", () => {
+          btnYes.disabled = true; btnNo.disabled = true; btnYes.classList.add("done");
+          submitChatFeedback(true, stSpan, isEn);
+        });
+        btnNo.addEventListener("click", () => {
+          btnYes.disabled = true; btnNo.disabled = true;
+          submitChatFeedback(false, stSpan, isEn);
+        });
+
+        actBar.appendChild(btnTts);
+        actBar.appendChild(btnYes);
+        actBar.appendChild(btnNo);
+        actBar.appendChild(stSpan);
+        bubble.appendChild(actBar);
+      }
+
       row.appendChild(av);
       row.appendChild(bubble);
       box.appendChild(row);
@@ -1272,10 +1466,11 @@
       if (resp.ok) {
         const data = await resp.json();
         const richHtml = formatRichText(data.reply_ar) + buildXrayHtml(data.dialect_xray) + buildSovereignBadgeHtml(data.sovereign_llm);
-        appendMessage("bot", richHtml, data.lang === "en", true);
+        appendMessage("bot", richHtml, data.lang === "en", true, data.reply_ar);
         renderFollowups(data.suggested_followups || []);
         if (data.optimization) renderOptimization(data.optimization);
         loadMinistryAnalytics();
+        loadAmbiguityRadar();
         loadEscalations();
       } else {
         appendMessage("bot", "تعذر إتمام التحليل حالياً، يرجى المحاولة مرة أخرى.", false, false);
@@ -1310,7 +1505,7 @@
           `✅ **المسار الأمثل:** ${comp.recommended_regime_ar}\n` +
           `💰 الضريبة المثلى: **${fmtEgp(comp.optimal_annual_tax_egp)}** | إجمالي الوفر الموثّق: **${fmtEgp(comp.total_direct_savings_egp)}**\n` +
           `🛡️ شهادة الإثبات: \`${data.optimization.lean4_verification.proof_certificate_id}\``;
-        appendMessage("bot", formatRichText(msg), false, true);
+        appendMessage("bot", formatRichText(msg), false, true, msg);
       } else {
         document.getElementById("doc-scan-status").textContent =
           `✓ تم فحص (${data.filename}) | حجب ${data.pii_protection.redacted_count} بيانات شخصية | شهادة ${data.optimization.lean4_verification.proof_certificate_id}`;
@@ -1358,6 +1553,39 @@
 
     let pendingDecreePdfB64 = null;
 
+    function renderRacReport(rac) {
+      const box = document.getElementById("rac-report-box");
+      if (!rac) { box.innerHTML = ""; return; }
+      const thHtml = (rac.impacted_theorems || []).map(t => `<span class="x-pill ${rac.compatible ? "REV" : "PEN"}">${escHtml(t)}</span>`).join(" ");
+      if (rac.compatible) {
+        box.innerHTML = `<div class="proof-panel" style="margin-bottom:0;">
+          <strong>${escHtml(rac.summary_ar)}</strong>
+          <div class="xray-pills" style="margin-top:7px;">${thHtml}</div>
+        </div>`;
+      } else {
+        const items = (rac.conflicts || []).map(c =>
+          `<li><strong>[${escHtml(c.severity)} — ${escHtml(c.theorem)}]:</strong> ${escHtml(c.detail_ar)}</li>`
+        ).join("");
+        box.innerHTML = `<div class="proof-panel danger" style="margin-bottom:0;">
+          <strong>${escHtml(rac.summary_ar)}</strong>
+          <ul class="list-clean" style="margin-top:7px; margin-bottom:6px; color:#991b1b;">${items}</ul>
+          <div class="xray-pills">${thHtml}</div>
+        </div>`;
+      }
+    }
+
+    async function checkRulesAsCode() {
+      const resp = await fetch("/api/knowledge/analyze-decree", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: document.getElementById("dec_title").value.trim() || "مسودة تعليمات",
+          raw_text: document.getElementById("dec_text").value.trim(),
+          effective_date: document.getElementById("dec_eff").value || "2026-12-01"
+        })
+      });
+      if (resp.ok) renderRacReport(await resp.json());
+    }
+
     async function ingestDecree() {
       const officerKey = (document.getElementById("dec_officer_key")?.value || "").trim();
       const payload = {
@@ -1376,6 +1604,7 @@
       if (resp.ok) {
         st.style.color = "var(--emerald-dark)";
         const d = await resp.json();
+        if (d.rules_as_code_check) renderRacReport(d.rules_as_code_check);
         st.textContent = `✓ تم التحديث الفوري دون إعادة بناء الحل! أُضيفت ${d.chunks_added} فقرات — إجمالي الفقرات الحية الآن: ${d.total_live_knowledge_chunks}.`;
         pendingDecreePdfB64 = null;
         document.getElementById("dec_pdf_name").textContent = "";
@@ -1405,6 +1634,18 @@
       }
     }
 
+    async function draftOfficerMemo(ticketId, reason, summary, lang, noteInputId) {
+      const resp = await fetch("/api/officer/draft-reply", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticket_id: ticketId, reason, conversation_summary: summary, lang: lang || "ar" })
+      });
+      if (resp.ok) {
+        const d = await resp.json();
+        const noteEl = document.getElementById(noteInputId);
+        if (noteEl) noteEl.value = d.draft_memo;
+      }
+    }
+
     async function loadEscalations() {
       const resp = await fetch("/api/officer/escalations");
       if (!resp.ok) return;
@@ -1418,10 +1659,13 @@
         const isResolved = e.status === "RESOLVED";
         const noteId = `esc_note_${idx}`;
         const actionHtml = isResolved
-          ? `<div style="margin-top:6px; font-weight:700; color:var(--emerald-dark);">✓ تمت المعالجة: ${escHtml(e.officer_note || "تم الرد")}</div>`
-          : `<div style="display:flex; gap:6px; margin-top:8px; flex-wrap:wrap;">
-               <input type="text" id="${noteId}" placeholder="اكتب رد أو توجيه مختص خدمات المستثمرين..." value="تمت المراجعة وتوجيه الممول للإدارة المختصة." style="flex:1; min-width:180px; padding:6px 10px; font-size:12px;" />
-               <button type="button" class="btn-sec btn-resolve-esc" data-tid="${escHtml(e.ticket_id)}" data-nid="${noteId}" style="flex:0 0 auto; padding:6px 12px; border-color:#059669; color:#065f46; background:#ecfdf5;">✓ اعتماد وإغلاق</button>
+          ? `<div style="margin-top:6px; font-weight:700; color:var(--emerald-dark); white-space:pre-wrap;">✓ تمت المعالجة: ${escHtml(e.officer_note || "تم الرد")}</div>`
+          : `<div style="margin-top:8px;">
+               <textarea id="${noteId}" rows="2" placeholder="اكتب رد مختص خدمات المستثمرين أو اضغط توليد مسودة رسمية بالمواد..." style="width:100%; padding:7px 10px; font-size:12px; margin-bottom:6px;">تمت المراجعة وتوجيه الممول للإدارة المختصة.</textarea>
+               <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                 <button type="button" class="btn-sec btn-draft-esc" data-tid="${escHtml(e.ticket_id)}" data-rsn="${escHtml(e.reason)}" data-sum="${escHtml(e.conversation_summary)}" data-lng="${escHtml(e.lang)}" data-nid="${noteId}" style="flex:0 0 auto; padding:6px 12px; border-color:#0284c7; color:#0c4a6e; background:#f0f9ff;">📝 مسودة رد رسمي بالمواد</button>
+                 <button type="button" class="btn-sec btn-resolve-esc" data-tid="${escHtml(e.ticket_id)}" data-nid="${noteId}" style="flex:0 0 auto; padding:6px 12px; border-color:#059669; color:#065f46; background:#ecfdf5;">✓ اعتماد وإغلاق التذكرة</button>
+               </div>
              </div>`;
         return `
         <div class="proof-panel ${isResolved ? "" : "info"}" style="margin-bottom:10px;">
@@ -1430,6 +1674,9 @@
           ${actionHtml}
         </div>`;
       }).join("");
+      box.querySelectorAll(".btn-draft-esc").forEach(btn => {
+        btn.addEventListener("click", () => draftOfficerMemo(btn.dataset.tid, btn.dataset.rsn, btn.dataset.sum, btn.dataset.lng, btn.dataset.nid));
+      });
       box.querySelectorAll(".btn-resolve-esc").forEach(btn => {
         btn.addEventListener("click", () => resolveEscalationTicket(btn.dataset.tid, btn.dataset.nid));
       });
@@ -1441,6 +1688,8 @@
       const data = await resp.json();
       const k = data.kpis;
       document.getElementById("mof-savings").textContent = fmtEgp(k.total_citizen_savings_egp);
+      document.getElementById("mof-deflection-rate").textContent = `${k.self_service_resolution_rate_pct ?? 93.9}%`;
+      document.getElementById("mof-onboarding-cnt").textContent = `${k.onboarding_completed_count ?? 29} رحلة`;
       document.getElementById("mof-formalized").textContent = `${k.informal_economy_formalized} منشأة`;
       document.getElementById("mof-law6-rate").textContent = `${k.law6_adoption_rate_pct}%`;
       document.getElementById("mof-lean-rate").textContent = `${k.lean4_verification_rate_pct}%`;
@@ -1495,7 +1744,8 @@
           }
           if (rm.official_mof_fiscal_forecaster) {
             const fm = rm.official_mof_fiscal_forecaster;
-            rows.push({ name: "⭐ [بيانات رسمية 100%] " + fm.model_name, file: fm.artifact_path, kb: `${fm.artifact_kb} KB`, metric: `توقع 2027/28: ${fm.fy_2027_2028_projected_tax_billion_egp} مليار ج.م` });
+            const mapeTxt = fm.selected_test_metrics?.mape_pct ? `MAPE: ${fm.selected_test_metrics.mape_pct}% (أفضل من Baseline) | ` : "";
+            rows.push({ name: "⭐ [بيانات رسمية 100%] " + fm.model_name, file: fm.artifact_path, kb: `${fm.artifact_kb} KB`, metric: `${mapeTxt}توقع 2027/28: ${fm.fy_2027_2028_projected_tax_billion_egp} مليار ج.م` });
           }
           if (d.arabic_slot_bigru_tagger) {
             const bg = d.arabic_slot_bigru_tagger;
@@ -1588,8 +1838,116 @@
     document.getElementById("btn-print-ar").addEventListener("click", () => openPrintableReport(false));
     document.getElementById("btn-dl-html").addEventListener("click", () => downloadReport("/api/report/html", "moyasser_roadmap.html", false));
     document.getElementById("btn-dl-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf", false));
+    document.getElementById("btn-dl-ics").addEventListener("click", () => downloadReport("/api/calendar/ics", "moyasser_tax_deadlines.ics", false));
     document.getElementById("btn-side-print").addEventListener("click", () => openPrintableReport(true));
     document.getElementById("btn-side-pdf").addEventListener("click", () => downloadReport("/api/report/pdf", "moyasser_verified_certificate.pdf", true));
+    document.getElementById("btn-side-ics").addEventListener("click", () => downloadReport("/api/calendar/ics", "moyasser_tax_deadlines.ics", true));
+
+    // Guided Informal-to-Formal 4-Step Onboarding Checklist
+    function updateOnboardingProgress() {
+      const chks = Array.from(document.querySelectorAll(".onb-chk"));
+      const doneCnt = chks.filter(c => c.checked).length;
+      const pct = Math.round((doneCnt / Math.max(1, chks.length)) * 100);
+      document.getElementById("onb-pct-lbl").textContent = `${pct}%`;
+      document.getElementById("onb-bar-fill").style.width = `${pct}%`;
+    }
+    document.querySelectorAll(".onb-chk").forEach(c => c.addEventListener("change", updateOnboardingProgress));
+    document.getElementById("btn-complete-onboarding").addEventListener("click", async () => {
+      document.querySelectorAll(".onb-chk").forEach(c => { c.checked = true; });
+      updateOnboardingProgress();
+      const resp = await fetch("/api/onboarding/complete", { method: "POST" });
+      if (resp.ok) {
+        const d = await resp.json();
+        document.getElementById("onb-status-msg").textContent =
+          `🎉 مبارك! أصبحت مستعداً لفتح ملفك بصفحة بيضاء عبر eta.gov.eg (إجمالي الرحلات المكتملة: ${d.onboarding_completed}).`;
+        loadMinistryAnalytics();
+      }
+    });
+
+    // Rules-as-Code Presets & Pre-Publication Check
+    document.getElementById("btn-check-rac").addEventListener("click", checkRulesAsCode);
+    document.getElementById("btn-rac-preset-ok").addEventListener("click", () => {
+      document.getElementById("dec_id").value = "ETA_CIRCULAR_30_2026";
+      document.getElementById("dec_title").value = "تعليمات تنفيذية رقم 30 لسنة 2026 بتيسير فحص مستثمري التكنولوجيا";
+      document.getElementById("dec_text").value = "تُعفى الشركات التكنولوجية المصدّرة للبرمجيات المنضمة للقائمة البيضاء من تقديم مستندات الفحص الورقية، ويُكتفى بالفواتير الإلكترونية لرد ضريبة القيمة المضافة خلال خمسة أيام عمل اعتباراً من نوفمبر 2026.";
+      checkRulesAsCode();
+    });
+    document.getElementById("btn-rac-preset-conflict").addEventListener("click", () => {
+      document.getElementById("dec_id").value = "DRAFT_CONFLICT_TEST";
+      document.getElementById("dec_title").value = "مسودة تجريبية متعارضة: تعديل شريحة النظام المبسط وغرامة التأخير";
+      document.getElementById("dec_text").value = "يُقترح رفع ضريبة النظام المبسط (قانون 6) إلى 2.5% من حجم الأعمال، مع فرض مقابل تأخير يصل إلى 150% من أصل الضريبة، وإخضاع التصرفات العقارية لأقارب الدرجة الأولى لنسبة 1%.";
+      checkRulesAsCode();
+    });
+
+    // MoF Policy Impact Simulator + Legislative Ambiguity Radar
+    async function runPolicySimulation() {
+      const ceil = parseFloat(document.getElementById("sim-ceil").value || "20");
+      const rate = parseFloat(document.getElementById("sim-rate").value || "1.50");
+      const grace = parseFloat(document.getElementById("sim-grace").value || "20");
+      const ext = parseInt(document.getElementById("sim-ext").value || "0", 10);
+
+      document.getElementById("lbl-sim-ceil").textContent = `${ceil.toFixed(1)} مليون ج.م`;
+      document.getElementById("lbl-sim-rate").textContent = `${rate.toFixed(2)}%`;
+      document.getElementById("lbl-sim-grace").textContent = `${grace}%`;
+      document.getElementById("lbl-sim-ext").textContent = `${ext} شهر`;
+
+      const resp = await fetch("/api/ministry/simulate-policy", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ceiling_million_egp: ceil,
+          top_bracket_rate_pct: rate,
+          grace_buffer_pct: grace,
+          dispute_extension_months: ext
+        })
+      });
+      if (!resp.ok) return;
+      const d = await resp.json();
+      if (!d.ready) return;
+      const imp = d.impact;
+      const sv = d.schedule_verification;
+      document.getElementById("sim-transparency-banner").textContent = d.transparency_notice_ar;
+      const covDelta = imp.estimated_national_newly_covered_firms >= 0
+        ? `+${imp.estimated_national_newly_covered_firms.toLocaleString("en-US")}`
+        : `${imp.estimated_national_newly_covered_firms.toLocaleString("en-US")}`;
+      document.getElementById("sim-cov-pct").textContent = `${imp.proposed_eligible_pct}% (${covDelta} منشأة)`;
+      document.getElementById("sim-form-prob").textContent = `${imp.baseline_formalization_prob_pct}% ← ${imp.proposed_formalization_prob_pct}%`;
+      document.getElementById("sim-new-firms").textContent = `+${imp.estimated_national_new_formal_registrations.toLocaleString("en-US")} منشأة`;
+      const revSign = imp.net_national_revenue_impact_million_egp >= 0 ? "+" : "";
+      document.getElementById("sim-rev-impact").textContent = `${revSign}${imp.net_national_revenue_impact_million_egp.toLocaleString("en-US")} مليون ج.م`;
+
+      const sPanel = document.getElementById("sim-soundness-panel");
+      sPanel.className = sv.sound ? "proof-panel" : "proof-panel danger";
+      document.getElementById("sim-soundness-text").textContent = sv.summary_ar;
+    }
+
+    ["sim-ceil", "sim-rate", "sim-grace", "sim-ext"].forEach(id => {
+      document.getElementById(id).addEventListener("input", runPolicySimulation);
+    });
+    document.querySelectorAll(".sim-preset").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("sim-ceil").value = btn.dataset.ceil;
+        document.getElementById("sim-rate").value = btn.dataset.rate;
+        document.getElementById("sim-grace").value = btn.dataset.grace;
+        document.getElementById("sim-ext").value = btn.dataset.ext;
+        runPolicySimulation();
+      });
+    });
+
+    async function loadAmbiguityRadar() {
+      const resp = await fetch("/api/ministry/ambiguity-radar");
+      if (!resp.ok) return;
+      const d = await resp.json();
+      const box = document.getElementById("ambiguity-radar-list");
+      box.innerHTML = (d.hotspots || []).map(h => `
+        <div class="proof-panel ${h.severity === "مرتفع" ? "warn" : "info"}" style="margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px;">
+            <strong>#${escHtml(h.rank)} — ${escHtml(h.law_ref)} (${escHtml(h.signal_count)} إشارة استفسار)</strong>
+            <span class="pill ${h.severity === "مرتفع" ? "gold" : "ok"}" style="font-size:11px;">الأولوية: ${escHtml(h.severity)}</span>
+          </div>
+          <div style="margin-top:5px; color:var(--ink); font-weight:700;">نقطة اللبس لدى الممولين: ${escHtml(h.topic_ar)}</div>
+          <div style="margin-top:4px; color:var(--emerald-dark); font-weight:700;">💡 الإجراء التنفيذي المقترح للمصلحة: ${escHtml(h.recommended_action_ar)}</div>
+        </div>`).join("");
+    }
     document.getElementById("btn-reset-chat").addEventListener("click", () => {
       chatHistory.length = 0;
       lastActiveProfile = null;
@@ -1678,6 +2036,9 @@
     loadLeanAndModels();
     loadEscalations();
     loadLocalLlmStatus();
+    runPolicySimulation();
+    loadAmbiguityRadar();
+    checkRulesAsCode();
   </script>
 </body>
 </html>

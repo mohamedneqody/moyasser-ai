@@ -483,5 +483,80 @@ def test_v25_procedural_qa_multiturn_memory_grace24m_and_pdf10():
     assert r_res.status_code == 200 and r_res.json()["updated"] is True
 
 
+def test_ministry_policy_simulator_rules_as_code_radar_ics_and_telemetry():
+    # 1. Official MoF Fiscal Forecaster strictly beats Naive Persistence on chronological 2023-2027 Test MAPE!
+    r_met = client.get("/api/models/metrics").json()
+    fm = r_met["official_real_data_models"]["official_mof_fiscal_forecaster"]
+    naive_mape = fm["model_comparison_chronological_test"]["Naive Persistence Baseline"]["mape_pct"]
+    sel_mape = fm["selected_test_metrics"]["mape_pct"]
+    assert sel_mape < naive_mape
+    assert sel_mape < 15.0
+
+    # 2. MoF Policy Impact Simulator (Valid expansion vs Non-Monotone T3 violation + Transparency Banner)
+    r_sim_ok = client.post(
+        "/api/ministry/simulate-policy",
+        json={"ceiling_million_egp": 30.0, "top_bracket_rate_pct": 1.50, "grace_buffer_pct": 25.0, "dispute_extension_months": 6},
+    )
+    assert r_sim_ok.status_code == 200
+    d_sim = r_sim_ok.json()
+    assert d_sim["ready"] is True
+    assert d_sim["schedule_verification"]["sound"] is True
+    assert d_sim["impact"]["proposed_eligible_pct"] >= d_sim["impact"]["baseline_eligible_pct"]
+    assert "CAPMAS" in d_sim["transparency_notice_ar"]
+
+    r_sim_bad = client.post(
+        "/api/ministry/simulate-policy",
+        json={"ceiling_million_egp": 25.0, "top_bracket_rate_pct": 0.80, "grace_buffer_pct": 20.0, "dispute_extension_months": 0},
+    )
+    assert r_sim_bad.json()["schedule_verification"]["sound"] is False
+
+    # 3. Rules-as-Code Statutory Conflict Detector (Compatible Circular vs Multi-Theorem Conflict)
+    r_rac_ok = client.post(
+        "/api/knowledge/analyze-decree",
+        json={
+            "title": "تعليمات تنفيذية رقم 30 لسنة 2026",
+            "raw_text": "رد ضريبة القيمة المضافة لأعضاء القائمة البيضاء خلال خمسة أيام عمل.",
+        },
+    )
+    assert r_rac_ok.status_code == 200 and r_rac_ok.json()["compatible"] is True
+
+    r_rac_bad = client.post(
+        "/api/knowledge/analyze-decree",
+        json={
+            "title": "مسودة متعارضة",
+            "raw_text": "رفع شريحة النظام المبسط قانون 6 إلى 2.5% وفرض مقابل تأخير 150% وضريبة 1% على أقارب الدرجة الأولى.",
+        },
+    )
+    d_rac_bad = r_rac_bad.json()
+    assert d_rac_bad["compatible"] is False
+    assert d_rac_bad["conflicts_count"] == 3
+    th_codes = " ".join(c["theorem"] for c in d_rac_bad["conflicts"])
+    assert "T2" in th_codes and "T4" in th_codes and "T6" in th_codes
+
+    # 4. Legislative Ambiguity Radar + Officer Official Draft Memo + RFC-5545 .ics Calendar Export
+    r_rad = client.get("/api/ministry/ambiguity-radar")
+    assert r_rad.status_code == 200 and len(r_rad.json()["hotspots"]) >= 4
+
+    r_memo = client.post(
+        "/api/officer/draft-reply",
+        json={"ticket_id": "ETA-ESC-TEST01", "reason": "استفسار استثماري", "conversation_summary": "طلب رد ضريبة القيمة المضافة", "lang": "ar"},
+    )
+    assert r_memo.status_code == 200 and "مصلحة الضرائب المصرية" in r_memo.json()["draft_memo"]
+
+    r_ics = client.post("/api/calendar/ics", json={"annual_revenue_egp": 4_000_000, "annual_expenses_egp": 2_500_000, "delay_penalties_egp": 90_000})
+    assert r_ics.status_code == 200
+    assert "text/calendar" in r_ics.headers.get("content-type", "")
+    assert "BEGIN:VCALENDAR" in r_ics.text and "TRIGGER:-P3D" in r_ics.text
+
+    # 5. Self-Service Deflection Feedback & Informal Onboarding Completion Telemetry
+    r_fb = client.post("/api/chat/feedback", json={"helpful": True})
+    assert r_fb.status_code == 200 and r_fb.json()["resolution_rate_pct"] > 0
+    r_onb = client.post("/api/onboarding/complete")
+    assert r_onb.status_code == 200 and r_onb.json()["onboarding_completed"] >= 30
+    kpis = client.get("/api/ministry/analytics").json()["kpis"]
+    assert "self_service_resolution_rate_pct" in kpis and "onboarding_completed_count" in kpis
+
+
+
 
 

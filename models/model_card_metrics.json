@@ -250,7 +250,7 @@
         "train": 340,
         "test": 97
       },
-      "train_seconds": 2.93,
+      "train_seconds": 4.17,
       "classes": [
         "ETA_REAL_ESTATE_FAQ_2026",
         "MOF_MONTHLY_FISCAL_OCT2026",
@@ -302,9 +302,9 @@
     },
     "official_mof_fiscal_forecaster": {
       "data_provenance": "100% REAL OFFICIAL DATA (MoF Monthly Report Oct 2026 Table 10/12A + World Bank IMF GFS Egypt)",
-      "model_name": "Ridge Log-Fiscal Forecaster (mof_tax_forecaster.joblib)",
+      "model_name": "XGBoost Log-Growth Forecaster (mof_tax_forecaster.joblib)",
       "artifact_path": "models/mof_tax_forecaster.joblib",
-      "artifact_kb": 1.7,
+      "artifact_kb": 10.8,
       "chronological_split": {
         "train_years": "2004-2022 (15 obs)",
         "test_years": "2023-2027 (5 obs)"
@@ -315,35 +315,36 @@
           "mae_billion_egp": 507.58,
           "rmse_billion_egp": 548.97
         },
-        "Ridge Log-Fiscal Regression": {
-          "mape_pct": 31.22,
-          "mae_billion_egp": 733.84,
-          "rmse_billion_egp": 807.54
+        "Ridge Log-Growth Buoyancy Forecaster": {
+          "mape_pct": 14.28,
+          "mae_billion_egp": 326.66,
+          "rmse_billion_egp": 366.45
         },
-        "XGBoost Regressor": {
-          "mape_pct": 58.14,
-          "mae_billion_egp": 1424.98,
-          "rmse_billion_egp": 1632.42
+        "XGBoost Log-Growth Regressor": {
+          "mape_pct": 9.83,
+          "mae_billion_egp": 227.27,
+          "rmse_billion_egp": 265.32
         }
       },
-      "selected_model": "Ridge Log-Fiscal Forecaster",
+      "selected_model": "XGBoost Log-Growth Forecaster",
       "selected_test_metrics": {
-        "mape_pct": 31.22,
-        "mae_billion_egp": 733.84,
-        "rmse_billion_egp": 807.54
+        "mape_pct": 9.83,
+        "mae_billion_egp": 227.27,
+        "rmse_billion_egp": 265.32
       },
-      "fy_2027_2028_projected_tax_billion_egp": 3956.83,
+      "beats_naive_baseline": true,
+      "fy_2027_2028_projected_tax_billion_egp": 4261.51,
       "mof_actual_fy_2024_2025_billion_egp": 2202.28,
       "mof_budget_fy_2026_2027_billion_egp": 3529.29
     }
   },
   "data_transparency_statement": {
     "tier1_real_official_government_data": [
-      "models/official_eta_legal_net.pt + official_eta_rag_index.joblib (430 verbatim Arabic passages from 18 official PDFs on eta.gov.eg & media.mof.gov.eg)",
+      "models/official_eta_legal_net.pt + official_eta_rag_index.joblib (437 verbatim Arabic passages from 18+ official PDFs on eta.gov.eg & media.mof.gov.eg)",
       "models/mof_tax_forecaster.joblib (Official MoF Monthly Financial Report Oct 2026 Table 10 & 12A + World Bank IMF GFS Egypt 2002-2027)"
     ],
     "tier2_privacy_safe_calibrated_prototypes": [
-      "models/arabic_intent_mlp.pt (2,011 Egyptian colloquial citizen queries mapped to official Laws 5/6/7 & Package #2)",
+      "models/arabic_intent_mlp.pt + models/arabic_slot_bigru.pt (Egyptian colloquial citizen queries & bidirectional slot tagging mapped to Laws 5/6/7 & Package #2)",
       "models/sme_formalization_xgb.joblib + expense_estimator_xgb.joblib + tax_anomaly_iforest.joblib (6,000 privacy-safe SME profiles calibrated to published MoF 110K/450K/53K adoption stats & CAPMAS MSME distributions; ready for on-premise retraining inside ETA)."
     ]
   },

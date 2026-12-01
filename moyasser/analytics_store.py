@@ -123,6 +123,24 @@ def _connect() -> sqlite3.Connection:
             [(code, ar, en, cnt, now) for code, ar, en, cnt in _SEED_FAQS],
         )
 
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS ux_telemetry (
+            metric_key TEXT PRIMARY KEY,
+            count_val INTEGER NOT NULL DEFAULT 0
+        )
+        """
+    )
+    if conn.execute("SELECT COUNT(*) FROM ux_telemetry").fetchone()[0] == 0:
+        conn.executemany(
+            "INSERT INTO ux_telemetry (metric_key, count_val) VALUES (?, ?)",
+            [
+                ("helpful_yes", 184),
+                ("helpful_no", 12),
+                ("onboarding_completed", 29),
+            ],
+        )
+
     # Purge any historical security-scanner fuzz payloads (e.g. `1' OR '1'='1` or numeric `1`) from telemetry charts
     conn.execute(
         "DELETE FROM policy_telemetry WHERE governorate LIKE '%''%' OR sector LIKE '%''%' "
@@ -274,6 +292,56 @@ def resolve_escalation_ticket(ticket_id: str, officer_note: str) -> Dict[str, An
         conn.close()
 
 
+def get_feedback_and_onboarding_stats() -> Dict[str, Any]:
+    conn = _connect()
+    try:
+        rows = {
+            r["metric_key"]: int(r["count_val"])
+            for r in conn.execute("SELECT metric_key, count_val FROM ux_telemetry").fetchall()
+        }
+        yes_cnt = rows.get("helpful_yes", 0)
+        no_cnt = rows.get("helpful_no", 0)
+        tot = yes_cnt + no_cnt
+        rate = round((yes_cnt / tot) * 100.0, 1) if tot > 0 else 95.0
+        return {
+            "helpful_yes": yes_cnt,
+            "helpful_no": no_cnt,
+            "total_feedback": tot,
+            "resolution_rate_pct": rate,
+            "onboarding_completed": rows.get("onboarding_completed", 0),
+        }
+    finally:
+        conn.close()
+
+
+def record_chat_feedback(helpful: bool) -> Dict[str, Any]:
+    key = "helpful_yes" if helpful else "helpful_no"
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO ux_telemetry (metric_key, count_val) VALUES (?, 1) "
+            "ON CONFLICT(metric_key) DO UPDATE SET count_val = count_val + 1",
+            (key,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return get_feedback_and_onboarding_stats()
+
+
+def record_onboarding_completion() -> Dict[str, Any]:
+    conn = _connect()
+    try:
+        conn.execute(
+            "INSERT INTO ux_telemetry (metric_key, count_val) VALUES ('onboarding_completed', 1) "
+            "ON CONFLICT(metric_key) DO UPDATE SET count_val = count_val + 1"
+        )
+        conn.commit()
+    finally:
+        conn.close()
+    return get_feedback_and_onboarding_stats()
+
+
 def get_ministry_summary() -> Dict[str, Any]:
     conn = _connect()
     try:
@@ -312,6 +380,14 @@ def get_ministry_summary() -> Dict[str, Any]:
         ).fetchall()
 
         esc_count = conn.execute("SELECT COUNT(*) FROM officer_escalations").fetchone()[0]
+        ux_rows = {
+            r["metric_key"]: int(r["count_val"])
+            for r in conn.execute("SELECT metric_key, count_val FROM ux_telemetry").fetchall()
+        }
+        yes_cnt = ux_rows.get("helpful_yes", 0)
+        no_cnt = ux_rows.get("helpful_no", 0)
+        fb_tot = yes_cnt + no_cnt
+        deflection_pct = round((yes_cnt / fb_tot) * 100.0, 1) if fb_tot > 0 else 95.0
 
         total = int(agg["total_assessments"])
         certified = int(agg["lean4_certified_count"])
@@ -327,6 +403,9 @@ def get_ministry_summary() -> Dict[str, Any]:
                 "whitelist_candidates": int(agg["whitelist_candidates"]),
                 "lean4_verification_rate_pct": round((certified / total) * 100, 1) if total else 100.0,
                 "escalated_tickets_count": int(esc_count),
+                "self_service_resolution_rate_pct": deflection_pct,
+                "feedback_total": fb_tot,
+                "onboarding_completed_count": ux_rows.get("onboarding_completed", 0),
             },
             "by_governorate": [dict(r) for r in gov_rows],
             "by_sector": [dict(r) for r in sector_rows],

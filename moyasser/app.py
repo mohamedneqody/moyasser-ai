@@ -19,10 +19,19 @@ from .analytics_store import (
     get_ministry_summary,
     list_escalations,
     record_assessment,
+    record_chat_feedback,
     record_escalation,
+    record_onboarding_completion,
     resolve_escalation_ticket,
 )
 from .lean_bridge import find_lean_verifier_binary
+from .ministry_intelligence import (
+    analyze_decree_rules_as_code,
+    build_legislative_ambiguity_radar,
+    draft_official_officer_memo,
+    generate_tax_calendar_ics,
+    simulate_ministry_policy,
+)
 from .ml_models import (
     get_official_mof_fiscal_forecast,
     ingest_new_decree_hot_reload,
@@ -329,6 +338,12 @@ def api_ingest_decree(
             pdf_base64=payload.pdf_base64,
         )
         out["pii_protection"] = pii_rep
+        out["rules_as_code_check"] = analyze_decree_rules_as_code(
+            title=clean_title,
+            raw_text=clean_text,
+            effective_date=payload.effective_date,
+            expiry_date=payload.expiry_date,
+        )
         return JSONResponse(content=out)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
@@ -391,3 +406,96 @@ def api_official_fiscal_forecast():
 @app.post("/api/official-data/search")
 def api_official_search(payload: OfficialSearchPayload):
     return JSONResponse(content=search_official_eta_documents(payload.query, top_k=payload.top_k))
+
+
+class PolicySimulationPayload(BaseModel):
+    ceiling_million_egp: float = Field(default=20.0, ge=10.0, le=50.0)
+    top_bracket_rate_pct: float = Field(default=1.50, ge=0.40, le=3.00)
+    grace_buffer_pct: float = Field(default=20.0, ge=0.0, le=50.0)
+    dispute_extension_months: int = Field(default=0, ge=0, le=24)
+
+
+class AnalyzeDecreePayload(BaseModel):
+    title: str = Field(..., min_length=2, max_length=200)
+    raw_text: str = Field(default="", max_length=30000)
+    effective_date: str = Field(default="2026-12-01", max_length=20)
+    expiry_date: str = Field(default="PERMANENT", max_length=30)
+
+
+class OfficerDraftReplyPayload(BaseModel):
+    ticket_id: str = Field(..., min_length=4, max_length=32)
+    reason: str = Field(default="إفادة فنية", max_length=200)
+    conversation_summary: str = Field(default="", max_length=2000)
+    lang: str = Field(default="ar", pattern="^(ar|en)$")
+
+
+class ChatFeedbackPayload(BaseModel):
+    helpful: bool = True
+
+
+@app.post("/api/ministry/simulate-policy")
+def api_simulate_ministry_policy(payload: PolicySimulationPayload):
+    return JSONResponse(
+        content=simulate_ministry_policy(
+            ceiling_million_egp=payload.ceiling_million_egp,
+            top_bracket_rate_pct=payload.top_bracket_rate_pct,
+            grace_buffer_pct=payload.grace_buffer_pct,
+            dispute_extension_months=payload.dispute_extension_months,
+        )
+    )
+
+
+@app.get("/api/ministry/ambiguity-radar")
+def api_legislative_ambiguity_radar():
+    return JSONResponse(content=build_legislative_ambiguity_radar())
+
+
+@app.post("/api/knowledge/analyze-decree")
+def api_analyze_decree_rac(payload: AnalyzeDecreePayload):
+    clean_title, _ = redact_pii(payload.title)
+    clean_text, _ = redact_pii(payload.raw_text)
+    return JSONResponse(
+        content=analyze_decree_rules_as_code(
+            title=clean_title,
+            raw_text=clean_text,
+            effective_date=payload.effective_date,
+            expiry_date=payload.expiry_date,
+        )
+    )
+
+
+@app.post("/api/officer/draft-reply")
+def api_officer_draft_reply(payload: OfficerDraftReplyPayload):
+    clean_reason, _ = redact_pii(payload.reason)
+    clean_sum, _ = redact_pii(payload.conversation_summary)
+    return JSONResponse(
+        content=draft_official_officer_memo(
+            ticket_id=payload.ticket_id,
+            reason=clean_reason,
+            conversation_summary=clean_sum,
+            lang=payload.lang,
+        )
+    )
+
+
+@app.post("/api/calendar/ics")
+def api_export_calendar_ics(payload: ProfilePayload):
+    p_dict = payload.model_dump()
+    p_dict["business_name"] = redact_pii(p_dict["business_name"])[0]
+    result = optimize_tax_strategy(TaxpayerProfile(**p_dict))
+    ics_text = generate_tax_calendar_ics(result)
+    return Response(
+        content=ics_text,
+        media_type="text/calendar; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="moyasser_tax_deadlines.ics"'},
+    )
+
+
+@app.post("/api/chat/feedback")
+def api_chat_feedback(payload: ChatFeedbackPayload):
+    return JSONResponse(content=record_chat_feedback(payload.helpful))
+
+
+@app.post("/api/onboarding/complete")
+def api_onboarding_complete():
+    return JSONResponse(content=record_onboarding_completion())
